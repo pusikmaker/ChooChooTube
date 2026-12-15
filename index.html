@@ -7,6 +7,7 @@
   <title>ChooChooTube — Совместный просмотр видео</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <script src="https://vk.com/js/api/videoplayer.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Russo+One&display=swap" rel="stylesheet" />
@@ -475,9 +476,9 @@
       <!-- Кнопки управления комнатой и переключатель темы -->
       <div class="flex flex-wrap items-center gap-2 ml-auto">
         <div id="roomHeaderControls" class="hidden flex-wrap items-center gap-2">
-          <div class="px-3 py-1.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--border-strong)] flex items-center gap-1.5">
-            <span class="text-xs font-semibold text-[var(--text-secondary)]">КОД:</span>
-            <span id="headerRoomCode" class="brand-font text-xs sm:text-sm text-[var(--accent)] tracking-widest">------</span>
+          <div class="px-3 py-1.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--border-strong)] flex items-center gap-2 max-w-[240px] sm:max-w-[320px]">
+            <span id="headerRoomName" class="font-bold text-xs sm:text-sm text-[var(--text-primary)] truncate">Комната</span>
+            <span id="headerRoomCode" class="brand-font text-[11px] text-[var(--accent)] tracking-widest shrink-0 opacity-85">------</span>
           </div>
 
           <button id="copyCodeBtn" type="button" class="btn-secondary px-3 py-1.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer">
@@ -526,7 +527,7 @@
       </div>
 
       <!-- Имя пользователя -->
-      <div class="mb-5">
+      <div class="mb-4">
         <label for="nicknameInput" class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
           Ваш никнейм
         </label>
@@ -535,6 +536,20 @@
           type="text"
           maxlength="24"
           placeholder="Введите имя..."
+          class="input-field w-full px-4 py-3 rounded-xl text-sm sm:text-base"
+        />
+      </div>
+
+      <!-- Название новой комнаты -->
+      <div class="mb-5">
+        <label for="roomNameInput" class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
+          Название комнаты
+        </label>
+        <input
+          id="roomNameInput"
+          type="text"
+          maxlength="40"
+          placeholder="Например: Вечерний киносеанс"
           class="input-field w-full px-4 py-3 rounded-xl text-sm sm:text-base"
         />
       </div>
@@ -576,8 +591,57 @@
       <p id="lobbyStatusText" class="mt-4 text-center text-xs text-[var(--text-secondary)]">
         Подключение к серверу синхронизации...
       </p>
+
+      <!-- Список сохранённых и созданных комнат -->
+      <div id="savedRoomsSection" class="hidden mt-6 pt-5 border-t border-[var(--border-subtle)]">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+            Ваши комнаты
+          </span>
+          <span id="savedRoomsCount" class="text-xs font-bold text-[var(--accent)]">0</span>
+        </div>
+        <div id="savedRoomsList" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
+      </div>
     </div>
   </main>
+
+  <!-- ЭКРАН 1.5: ЗАПРОС НИКНЕЙМА ПРИ ПЕРВОМ ВХОДЕ ПО ССЫЛКЕ -->
+  <section id="inviteNicknameModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="surface-card w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl">
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl btn-primary mb-3 text-2xl">
+          👋
+        </div>
+        <h2 id="inviteModalRoomTitle" class="brand-font text-xl sm:text-2xl mb-1.5 break-words">Добро пожаловать в комнату</h2>
+        <p class="text-sm text-[var(--text-secondary)]">
+          Код комнаты: <span id="inviteModalRoomCode" class="brand-font text-[var(--accent)] tracking-widest">------</span>
+        </p>
+      </div>
+
+      <form id="inviteNicknameForm" class="space-y-4">
+        <div>
+          <label for="inviteNicknameInput" class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
+            Как вас представить друзьям?
+          </label>
+          <input
+            id="inviteNicknameInput"
+            type="text"
+            required
+            maxlength="24"
+            placeholder="Введите ваш никнейм..."
+            class="input-field w-full px-4 py-3 rounded-xl text-sm sm:text-base"
+          />
+        </div>
+        <button
+          type="submit"
+          class="btn-primary w-full py-3.5 px-5 rounded-xl text-base flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <span>▶</span>
+          <span>Войти в комнату</span>
+        </button>
+      </form>
+    </div>
+  </section>
 
   <!-- ЭКРАН 2: КОМНАТА ПРОСМОТРА -->
   <main id="roomView" class="hidden flex-1 w-full max-w-[1560px] mx-auto px-4 sm:px-6 py-4">
@@ -972,6 +1036,7 @@
     // ============================================================
     const skyTransitionOverlay = document.getElementById("skyTransitionOverlay");
     const roomHeaderControls = document.getElementById("roomHeaderControls");
+    const headerRoomName = document.getElementById("headerRoomName");
     const headerRoomCode = document.getElementById("headerRoomCode");
     const copyCodeBtn = document.getElementById("copyCodeBtn");
     const copyCodeLabel = document.getElementById("copyCodeLabel");
@@ -982,10 +1047,20 @@
 
     const lobbyView = document.getElementById("lobbyView");
     const nicknameInput = document.getElementById("nicknameInput");
+    const roomNameInput = document.getElementById("roomNameInput");
     const createRoomBtn = document.getElementById("createRoomBtn");
     const joinRoomForm = document.getElementById("joinRoomForm");
     const roomCodeInput = document.getElementById("roomCodeInput");
     const lobbyStatusText = document.getElementById("lobbyStatusText");
+    const savedRoomsSection = document.getElementById("savedRoomsSection");
+    const savedRoomsCount = document.getElementById("savedRoomsCount");
+    const savedRoomsList = document.getElementById("savedRoomsList");
+
+    const inviteNicknameModal = document.getElementById("inviteNicknameModal");
+    const inviteModalRoomTitle = document.getElementById("inviteModalRoomTitle");
+    const inviteModalRoomCode = document.getElementById("inviteModalRoomCode");
+    const inviteNicknameForm = document.getElementById("inviteNicknameForm");
+    const inviteNicknameInput = document.getElementById("inviteNicknameInput");
 
     const roomView = document.getElementById("roomView");
     const videoUrlForm = document.getElementById("videoUrlForm");
@@ -1028,7 +1103,10 @@
     // 3. ГЛОБАЛЬНОЕ СОСТОЯНИЕ ПРИЛОЖЕНИЯ
     // ============================================================
     let currentUser = null;
-    let userNickname = "Зритель-" + Math.floor(100 + Math.random() * 900);
+    let defaultGeneratedNick = "Зритель-" + Math.floor(100 + Math.random() * 900);
+    let userNickname = defaultGeneratedNick;
+    let hasSavedNickname = false;
+    let pendingInviteRoomCode = null;
     nicknameInput.value = userNickname;
 
     let activeRoomId = null;
@@ -1036,6 +1114,7 @@
     let chatUnsubscribe = null;
     let queueUnsubscribe = null;
     let membersUnsubscribe = null;
+    let savedRoomsUnsubscribe = null;
     let heartbeatInterval = null;
     let driftCheckInterval = null;
 
@@ -1046,11 +1125,16 @@
     let ytUseNoCookie = false;
     let ytSeekPollInterval = null;
 
+    let vkPlayer = null;
+    let vkPlayerReady = false;
+    let lastKnownVkTime = 0;
+
     let hlsInstance = null;
     let activeMediaType = null;
     let activeMediaKey = null;
     let lastKnownYtTime = 0;
     let lastRemoteState = null;
+    let lastAppliedActionNonce = null;
     let currentQueueItems = [];
     let suppressOutgoingUntil = 0;
 
@@ -1410,18 +1494,9 @@
       if (withAnimation) {
         triggerSkyAnimation(normalized);
       }
-      try {
-        localStorage.setItem("choochootube_theme", normalized);
-      } catch {
-        // Игнорируем ограничения хранилища в песочнице
+      if (currentUser) {
+        setDoc(userProfileDocRef(currentUser.uid), { theme: normalized }, { merge: true }).catch(() => {});
       }
-    }
-
-    try {
-      const savedTheme = localStorage.getItem("choochootube_theme");
-      if (savedTheme) applyTheme(savedTheme, false);
-    } catch {
-      // Используем тему по умолчанию
     }
 
     themeToggleBtn.addEventListener("click", () => {
@@ -1568,6 +1643,44 @@
       return doc(db, "artifacts", appId, "public", "data", `room_${roomId}_members`, uid);
     }
 
+    function userProfileDocRef(uid) {
+      return doc(db, "artifacts", appId, "public", "data", `user_profile_${uid}`);
+    }
+
+    function userSavedRoomsColRef(uid) {
+      return collection(db, "artifacts", appId, "public", "data", `user_${uid}_savedRooms`);
+    }
+
+    function userSavedRoomDocRef(uid, roomId) {
+      return doc(db, "artifacts", appId, "public", "data", `user_${uid}_savedRooms`, roomId);
+    }
+
+    async function saveUserNicknameProfile(nick) {
+      const clean = String(nick || "").trim().slice(0, 24);
+      if (!clean) return;
+      userNickname = clean;
+      hasSavedNickname = true;
+      nicknameInput.value = clean;
+      if (currentUser) {
+        try {
+          await setDoc(
+            userProfileDocRef(currentUser.uid),
+            { nickname: clean, updatedAt: Date.now() },
+            { merge: true }
+          );
+        } catch {
+          // Игнорируем
+        }
+      }
+    }
+
+    nicknameInput.addEventListener("change", () => {
+      const typed = nicknameInput.value.trim();
+      if (typed) {
+        saveUserNicknameProfile(typed);
+      }
+    });
+
     // ============================================================
     // 6. ПАРСЕР ССЫЛОК (YOUTUBE, MP4/HLS, VIMEO, RUTUBE, VK, TWITCH)
     // ============================================================
@@ -1657,13 +1770,16 @@
         }
       }
 
-      // 5. VK Видео
+      // 5. VK Видео (с поддержкой VK Video Player JS API для синхронизации паузы и перемотки)
       if (host.endsWith("vk.com") || host.endsWith("vkvideo.ru")) {
         if (path.includes("video_ext.php")) {
+          const vkUrl = new URL(normalized);
+          vkUrl.searchParams.set("js_api", "1");
+          const finalVkUrl = vkUrl.toString();
           return {
-            type: "iframe",
-            key: `iframe:vk:${normalized}`,
-            embedUrl: normalized,
+            type: "vk",
+            key: `vk:${finalVkUrl}`,
+            embedUrl: finalVkUrl,
             label: "VK Видео",
             badge: "VK",
             rawUrl: normalized
@@ -1673,10 +1789,11 @@
         if (vkMatch) {
           const oid = vkMatch[1];
           const id = vkMatch[2];
+          const embedUrl = `https://vk.com/video_ext.php?oid=${oid}&id=${id}&hd=2&autoplay=1&js_api=1`;
           return {
-            type: "iframe",
-            key: `iframe:vk:${oid}_${id}`,
-            embedUrl: `https://vk.com/video_ext.php?oid=${oid}&id=${id}&hd=2&autoplay=1`,
+            type: "vk",
+            key: `vk:${oid}_${id}`,
+            embedUrl,
             label: `VK Видео (${oid}_${id})`,
             badge: "VK",
             rawUrl: normalized
@@ -1765,9 +1882,107 @@
         // Игнорируем
       }
 
+      vkPlayer = null;
+      vkPlayerReady = false;
+      lastKnownVkTime = 0;
+
       genericIframe.src = "about:blank";
       activeMediaKey = null;
       activeMediaType = null;
+    }
+
+    function mountVkPlayer(embedUrl, targetTime = 0, shouldPlay = true) {
+      destroyCurrentPlayers();
+      hideAllPlayerLayers();
+      genericIframeLayer.classList.remove("hidden");
+      activeMediaType = "vk";
+      activeMediaKey = `vk:${embedUrl}`;
+      lastKnownVkTime = targetTime;
+
+      suppressOutgoingUntil = Date.now() + 2500;
+
+      const onIframeLoaded = () => {
+        genericIframe.removeEventListener("load", onIframeLoaded);
+        if (activeMediaType !== "vk") return;
+
+        if (window.VK && typeof window.VK.VideoPlayer === "function") {
+          try {
+            vkPlayer = window.VK.VideoPlayer(genericIframe);
+
+            const applyInitialVkSync = () => {
+              vkPlayerReady = true;
+              suppressOutgoingUntil = Date.now() + 2000;
+              if (targetTime > 0.5 && typeof vkPlayer.seek === "function") {
+                vkPlayer.seek(targetTime);
+              }
+              if (shouldPlay && typeof vkPlayer.play === "function") {
+                vkPlayer.play();
+              } else if (!shouldPlay && typeof vkPlayer.pause === "function") {
+                vkPlayer.pause();
+              }
+            };
+
+            vkPlayer.on("inited", applyInitialVkSync);
+            setTimeout(() => {
+              if (!vkPlayerReady && vkPlayer && activeMediaType === "vk") {
+                applyInitialVkSync();
+              }
+            }, 1200);
+
+            vkPlayer.on("started", (state) => {
+              vkPlayerReady = true;
+              const cur = Number(state?.time) || lastKnownVkTime || 0;
+              lastKnownVkTime = cur;
+              if (Date.now() < suppressOutgoingUntil) return;
+              broadcastPlaybackState({ isPlaying: true, currentTime: cur, playbackRate: 1 });
+            });
+
+            vkPlayer.on("resumed", (state) => {
+              vkPlayerReady = true;
+              const cur = Number(state?.time) || lastKnownVkTime || 0;
+              lastKnownVkTime = cur;
+              if (Date.now() < suppressOutgoingUntil) return;
+              broadcastPlaybackState({ isPlaying: true, currentTime: cur, playbackRate: 1 });
+            });
+
+            vkPlayer.on("paused", (state) => {
+              vkPlayerReady = true;
+              const cur = Number(state?.time) || lastKnownVkTime || 0;
+              lastKnownVkTime = cur;
+              if (Date.now() < suppressOutgoingUntil) return;
+              broadcastPlaybackState({ isPlaying: false, currentTime: cur, playbackRate: 1 });
+            });
+
+            vkPlayer.on("ended", () => {
+              if (Date.now() < suppressOutgoingUntil) return;
+              playNextFromQueue();
+            });
+
+            vkPlayer.on("timeupdate", (state) => {
+              const cur = Number(state?.time);
+              if (!isFinite(cur)) return;
+              if (Date.now() >= suppressOutgoingUntil && vkPlayerReady) {
+                const jump = Math.abs(cur - lastKnownVkTime);
+                // Если пользователь вручную перемотал ползунок в VK плеере (скачок > 2.2 сек)
+                if (jump > 2.2) {
+                  const playingNow = lastRemoteState ? Boolean(lastRemoteState.isPlaying) : true;
+                  broadcastPlaybackState({
+                    isPlaying: playingNow,
+                    currentTime: cur,
+                    playbackRate: 1
+                  });
+                }
+              }
+              lastKnownVkTime = cur;
+            });
+          } catch (err) {
+            console.error("Ошибка инициализации VK VideoPlayer API:", err);
+          }
+        }
+      };
+
+      genericIframe.addEventListener("load", onIframeLoaded);
+      genericIframe.src = embedUrl;
     }
 
     function loadYouTubeApi() {
@@ -2020,9 +2235,12 @@
 
     async function broadcastPlaybackState(partial) {
       if (!activeRoomId || !currentUser) return;
+      const actionNonce = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      lastAppliedActionNonce = actionNonce;
       try {
         await updateDoc(roomDocRef(activeRoomId), {
           ...partial,
+          actionNonce,
           updatedAt: Date.now(),
           updatedBy: getActiveNickname()
         });
@@ -2033,6 +2251,10 @@
 
     function applyRemoteRoomState(data) {
       if (!data) return;
+      const isDuplicateAction = Boolean(data.actionNonce && data.actionNonce === lastAppliedActionNonce);
+      if (data.actionNonce) {
+        lastAppliedActionNonce = data.actionNonce;
+      }
       lastRemoteState = data;
 
       // Обрабатываем звуковое событие саундпада из комнаты
@@ -2046,6 +2268,10 @@
 
       if (data.updatedBy) {
         lastUpdaterText.textContent = `Обновил: ${data.updatedBy}`;
+      }
+
+      if (data.roomName && headerRoomName.textContent !== data.roomName) {
+        headerRoomName.textContent = data.roomName;
       }
 
       if (!data.videoUrl) {
@@ -2067,20 +2293,24 @@
           mountYouTubePlayer(parsed.videoId, targetTime, shouldPlay);
         } else if (parsed.type === "html5") {
           mountHtml5Player(parsed.streamUrl, parsed.isHls, targetTime, shouldPlay);
+        } else if (parsed.type === "vk") {
+          mountVkPlayer(parsed.embedUrl, targetTime, shouldPlay);
         } else {
           mountGenericIframe(parsed.embedUrl);
         }
         return;
       }
 
+      if (isDuplicateAction) return;
+
       // Если то же самое видео — синхронизируем паузу, перемотку и скорость
       if (parsed.type === "youtube" && ytPlayer && ytPlayerReady) {
-        suppressOutgoingUntil = Date.now() + 1300;
+        suppressOutgoingUntil = Date.now() + 1400;
         const localTime = ytPlayer.getCurrentTime();
         const localState = ytPlayer.getPlayerState();
         const drift = Math.abs(localTime - targetTime);
 
-        if (drift > 1.6) {
+        if (drift > 1.4) {
           ytPlayer.seekTo(targetTime, true);
           lastKnownYtTime = targetTime;
         }
@@ -2093,9 +2323,9 @@
           ytPlayer.pauseVideo();
         }
       } else if (parsed.type === "html5") {
-        suppressOutgoingUntil = Date.now() + 1300;
+        suppressOutgoingUntil = Date.now() + 1400;
         const drift = Math.abs(html5Video.currentTime - targetTime);
-        if (drift > 1.6 && isFinite(targetTime)) {
+        if (drift > 1.4 && isFinite(targetTime)) {
           html5Video.currentTime = targetTime;
         }
         if (data.playbackRate && html5Video.playbackRate !== data.playbackRate) {
@@ -2108,6 +2338,18 @@
           });
         } else if (!shouldPlay && !html5Video.paused) {
           html5Video.pause();
+        }
+      } else if (parsed.type === "vk" && vkPlayer && vkPlayerReady) {
+        suppressOutgoingUntil = Date.now() + 1600;
+        const drift = Math.abs(lastKnownVkTime - targetTime);
+        if (drift > 1.8 && typeof vkPlayer.seek === "function") {
+          vkPlayer.seek(targetTime);
+          lastKnownVkTime = targetTime;
+        }
+        if (shouldPlay && typeof vkPlayer.play === "function") {
+          vkPlayer.play();
+        } else if (!shouldPlay && typeof vkPlayer.pause === "function") {
+          vkPlayer.pause();
         }
       }
     }
@@ -2141,7 +2383,7 @@
         if (activeMediaType === "youtube" && ytPlayer && ytPlayerReady) {
           try {
             const drift = Math.abs(ytPlayer.getCurrentTime() - expected);
-            if (drift > 1.9) {
+            if (drift > 1.8) {
               suppressOutgoingUntil = Date.now() + 1200;
               ytPlayer.seekTo(expected, true);
               lastKnownYtTime = expected;
@@ -2151,9 +2393,20 @@
           }
         } else if (activeMediaType === "html5" && !html5Video.seeking) {
           const drift = Math.abs(html5Video.currentTime - expected);
-          if (drift > 1.9 && isFinite(expected)) {
+          if (drift > 1.8 && isFinite(expected)) {
             suppressOutgoingUntil = Date.now() + 1200;
             html5Video.currentTime = expected;
+          }
+        } else if (activeMediaType === "vk" && vkPlayer && vkPlayerReady) {
+          try {
+            const drift = Math.abs(lastKnownVkTime - expected);
+            if (drift > 2.2 && typeof vkPlayer.seek === "function") {
+              suppressOutgoingUntil = Date.now() + 1400;
+              vkPlayer.seek(expected);
+              lastKnownVkTime = expected;
+            }
+          } catch {
+            // Игнорируем
           }
         }
       }, 2500);
@@ -2179,16 +2432,30 @@
       if (!parsed) return;
 
       const nick = getActiveNickname();
+      const actionNonce = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      lastAppliedActionNonce = actionNonce;
       suppressOutgoingUntil = Date.now() + 2000;
 
       await updateDoc(roomDocRef(activeRoomId), {
         videoUrl: parsed.rawUrl,
+        lastVideoLabel: parsed.label,
         isPlaying: true,
         currentTime: 0,
         playbackRate: 1,
+        actionNonce,
         updatedAt: Date.now(),
         updatedBy: nick
       });
+
+      await setDoc(
+        userSavedRoomDocRef(currentUser.uid, activeRoomId),
+        {
+          roomId: activeRoomId,
+          lastVideoLabel: parsed.label,
+          lastVisitedAt: Date.now()
+        },
+        { merge: true }
+      ).catch(() => {});
 
       await sendSystemChatMessage(`${nick} загрузил(а) новое видео: ${parsed.label}`);
     }
@@ -2372,7 +2639,7 @@
       stopSyncIntervals();
     }
 
-    async function enterRoom(roomId, isNewRoom) {
+    async function enterRoom(roomId, isNewRoom, customRoomName = "") {
       cleanupRoomListeners();
       destroyCurrentPlayers();
       hideAllPlayerLayers();
@@ -2381,19 +2648,53 @@
       const nick = getActiveNickname();
       activeRoomId = roomId;
 
+      if (nicknameInput.value.trim()) {
+        await saveUserNicknameProfile(nicknameInput.value.trim());
+      }
+
+      let resolvedRoomName = String(customRoomName || "").trim().slice(0, 40);
+
       if (isNewRoom) {
+        if (!resolvedRoomName) {
+          resolvedRoomName = `Комната ${roomId}`;
+        }
         await setDoc(roomDocRef(roomId), {
           roomId,
+          roomName: resolvedRoomName,
           createdBy: currentUser.uid,
           createdAt: Date.now(),
           videoUrl: "",
+          lastVideoLabel: "",
           isPlaying: false,
           currentTime: 0,
           playbackRate: 1,
           updatedAt: Date.now(),
           updatedBy: nick
         });
+      } else if (!resolvedRoomName) {
+        try {
+          const existingSnap = await getDoc(roomDocRef(roomId));
+          if (existingSnap.exists() && existingSnap.data().roomName) {
+            resolvedRoomName = existingSnap.data().roomName;
+          }
+        } catch {
+          // Игнорируем ошибку чтения названия
+        }
+        if (!resolvedRoomName) {
+          resolvedRoomName = `Комната ${roomId}`;
+        }
       }
+
+      await setDoc(
+        userSavedRoomDocRef(currentUser.uid, roomId),
+        {
+          roomId,
+          roomName: resolvedRoomName,
+          isOwner: Boolean(isNewRoom),
+          lastVisitedAt: Date.now()
+        },
+        { merge: true }
+      ).catch(() => {});
 
       await setDoc(memberDocRef(roomId, currentUser.uid), {
         uid: currentUser.uid,
@@ -2401,6 +2702,7 @@
         lastSeen: Date.now()
       });
 
+      headerRoomName.textContent = resolvedRoomName;
       headerRoomCode.textContent = roomId;
       lobbyView.classList.add("hidden");
       roomView.classList.remove("hidden");
@@ -2409,42 +2711,162 @@
       updateUrlWithRoom(roomId);
 
       // Подписка на состояние плеера комнаты
-      roomUnsubscribe = onSnapshot(roomDocRef(roomId), (snap) => {
-        if (!snap.exists()) return;
-        applyRemoteRoomState(snap.data());
-      });
+      roomUnsubscribe = onSnapshot(
+        roomDocRef(roomId),
+        (snap) => {
+          if (!snap.exists()) {
+            leaveRoom();
+            lobbyStatusText.textContent = `Комната ${roomId} была удалена.`;
+            return;
+          }
+          applyRemoteRoomState(snap.data());
+        },
+        (err) => {
+          console.error("Ошибка подписки на комнату:", err);
+        }
+      );
 
       // Подписка на сообщения чата (сортируем в памяти без составных индексов)
-      chatUnsubscribe = onSnapshot(chatColRef(roomId), (snap) => {
-        const msgs = [];
-        snap.forEach((docSnap) => msgs.push({ id: docSnap.id, ...docSnap.data() }));
-        msgs.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
-        renderChatMessages(msgs.slice(-150));
-      });
+      chatUnsubscribe = onSnapshot(
+        chatColRef(roomId),
+        (snap) => {
+          const msgs = [];
+          snap.forEach((docSnap) => msgs.push({ id: docSnap.id, ...docSnap.data() }));
+          msgs.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+          renderChatMessages(msgs.slice(-150));
+        },
+        (err) => {
+          console.error("Ошибка подписки на чат:", err);
+        }
+      );
 
       // Подписка на очередь видео
-      queueUnsubscribe = onSnapshot(queueColRef(roomId), (snap) => {
-        const items = [];
-        snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() }));
-        items.sort((a, b) => (Number(a.addedAt) || 0) - (Number(b.addedAt) || 0));
-        renderQueueList(items);
-      });
+      queueUnsubscribe = onSnapshot(
+        queueColRef(roomId),
+        (snap) => {
+          const items = [];
+          snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() }));
+          items.sort((a, b) => (Number(a.addedAt) || 0) - (Number(b.addedAt) || 0));
+          renderQueueList(items);
+        },
+        (err) => {
+          console.error("Ошибка подписки на очередь:", err);
+        }
+      );
 
       // Подписка на список участников
-      membersUnsubscribe = onSnapshot(membersColRef(roomId), (snap) => {
-        const members = [];
-        snap.forEach((docSnap) => members.push({ id: docSnap.id, ...docSnap.data() }));
-        members.sort((a, b) => (Number(a.lastSeen) || 0) - (Number(b.lastSeen) || 0));
-        renderMembersList(members);
-      });
+      membersUnsubscribe = onSnapshot(
+        membersColRef(roomId),
+        (snap) => {
+          const members = [];
+          snap.forEach((docSnap) => members.push({ id: docSnap.id, ...docSnap.data() }));
+          members.sort((a, b) => (Number(a.lastSeen) || 0) - (Number(b.lastSeen) || 0));
+          renderMembersList(members);
+        },
+        (err) => {
+          console.error("Ошибка подписки на участников:", err);
+        }
+      );
 
       startSyncIntervals();
 
       if (isNewRoom) {
-        await sendSystemChatMessage(`Комната ${roomId} создана пользователем ${nick}`);
+        await sendSystemChatMessage(`Комната «${resolvedRoomName}» (${roomId}) создана пользователем ${nick}`);
       } else {
-        await sendSystemChatMessage(`${nick} присоединился(ась) к комнате`);
+        await sendSystemChatMessage(`${nick} присоединился(ась) к комнате «${resolvedRoomName}»`);
       }
+    }
+
+    async function deleteRoomCompletelyOrFromList(roomItem) {
+      if (!currentUser || !roomItem || !roomItem.roomId) return;
+      const targetCode = roomItem.roomId;
+      try {
+        await deleteDoc(userSavedRoomDocRef(currentUser.uid, targetCode));
+        const snap = await getDoc(roomDocRef(targetCode));
+        if (snap.exists() && snap.data().createdBy === currentUser.uid) {
+          await deleteDoc(roomDocRef(targetCode));
+        }
+      } catch (err) {
+        console.error("Ошибка удаления комнаты:", err);
+      }
+    }
+
+    function renderSavedRoomsList(items) {
+      if (!items || items.length === 0) {
+        savedRoomsSection.classList.add("hidden");
+        savedRoomsList.innerHTML = "";
+        return;
+      }
+
+      savedRoomsSection.classList.remove("hidden");
+      savedRoomsCount.textContent = String(items.length);
+      savedRoomsList.innerHTML = "";
+
+      items.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "p-3 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] flex items-center justify-between gap-2.5";
+        const displayTitle = item.roomName ? escapeHtml(item.roomName) : escapeHtml(item.roomId);
+        const subtitle = item.lastVideoLabel
+          ? escapeHtml(item.lastVideoLabel)
+          : (item.isOwner ? "Созданная вами комната" : "Комната по приглашению");
+
+        row.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-sm text-[var(--accent)] truncate">${displayTitle}</span>
+              ${item.isOwner ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--accent-soft)] text-[var(--accent)] shrink-0">МОЯ</span>' : ""}
+            </div>
+            <p class="text-xs text-[var(--text-secondary)] truncate mt-0.5">${subtitle}</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-action="rejoin" class="btn-primary px-3 py-1.5 rounded-lg text-xs cursor-pointer">
+              Войти
+            </button>
+            <button type="button" data-action="delete" aria-label="Удалить комнату" class="btn-danger px-2.5 py-1.5 rounded-lg text-xs cursor-pointer">
+              🗑
+            </button>
+          </div>
+        `;
+
+        row.querySelector('[data-action="rejoin"]').addEventListener("click", async () => {
+          try {
+            const snap = await getDoc(roomDocRef(item.roomId));
+            if (!snap.exists()) {
+              await deleteDoc(userSavedRoomDocRef(currentUser.uid, item.roomId));
+              lobbyStatusText.textContent = `Комната «${item.roomName || item.roomId}» больше не существует.`;
+              return;
+            }
+            await enterRoom(item.roomId, false, snap.data().roomName || item.roomName || "");
+          } catch (err) {
+            lobbyStatusText.textContent = `Ошибка входа: ${err.code || err.message}`;
+          }
+        });
+
+        row.querySelector('[data-action="delete"]').addEventListener("click", async () => {
+          await deleteRoomCompletelyOrFromList(item);
+        });
+
+        savedRoomsList.appendChild(row);
+      });
+    }
+
+    function subscribeToUserSavedRooms(uid) {
+      if (savedRoomsUnsubscribe) {
+        savedRoomsUnsubscribe();
+        savedRoomsUnsubscribe = null;
+      }
+      savedRoomsUnsubscribe = onSnapshot(
+        userSavedRoomsColRef(uid),
+        (snap) => {
+          const list = [];
+          snap.forEach((docSnap) => list.push({ id: docSnap.id, ...docSnap.data() }));
+          list.sort((a, b) => (Number(b.lastVisitedAt) || 0) - (Number(a.lastVisitedAt) || 0));
+          renderSavedRoomsList(list);
+        },
+        (err) => {
+          console.error("Ошибка загрузки списка комнат:", err);
+        }
+      );
     }
 
     async function leaveRoom() {
@@ -2645,12 +3067,36 @@
     // ============================================================
     // 13. ОБРАБОТЧИКИ СОБЫТИЙ ИНТЕРФЕЙСА
     // ============================================================
+    inviteNicknameForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const chosenNick = inviteNicknameInput.value.trim();
+      if (!chosenNick || !pendingInviteRoomCode || !currentUser) return;
+
+      const targetCode = pendingInviteRoomCode;
+      pendingInviteRoomCode = null;
+      inviteNicknameModal.classList.add("hidden");
+
+      await saveUserNicknameProfile(chosenNick);
+      try {
+        const snap = await getDoc(roomDocRef(targetCode));
+        if (!snap.exists()) {
+          lobbyStatusText.textContent = `Комната ${targetCode} не найдена.`;
+          return;
+        }
+        await enterRoom(targetCode, false, snap.data().roomName || "");
+      } catch (err) {
+        lobbyStatusText.textContent = `Ошибка входа: ${err.code || err.message}`;
+      }
+    });
+
     createRoomBtn.addEventListener("click", async () => {
       if (!currentUser) return;
       createRoomBtn.disabled = true;
       try {
         const newCode = generateRoomCode();
-        await enterRoom(newCode, true);
+        const desiredName = roomNameInput.value.trim();
+        roomNameInput.value = "";
+        await enterRoom(newCode, true, desiredName);
       } catch (err) {
         lobbyStatusText.textContent = `Ошибка создания комнаты: ${err.code || err.message}`;
       } finally {
@@ -2672,7 +3118,7 @@
           lobbyStatusText.textContent = `Комната ${code} не найдена.`;
           return;
         }
-        await enterRoom(code, false);
+        await enterRoom(code, false, snap.data().roomName || "");
       } catch (err) {
         lobbyStatusText.textContent = `Ошибка входа: ${err.code || err.message}`;
       }
@@ -2764,17 +3210,51 @@
       currentUser = user;
       lobbyStatusText.textContent = "Создайте комнату или введите код друга.";
 
+      // Загружаем сохранённый профиль пользователя (никнейм и тему)
+      try {
+        const profileSnap = await getDoc(userProfileDocRef(user.uid));
+        if (profileSnap.exists()) {
+          const pData = profileSnap.data();
+          if (pData.nickname) {
+            userNickname = pData.nickname;
+            nicknameInput.value = pData.nickname;
+            hasSavedNickname = true;
+          }
+          if (pData.theme) {
+            applyTheme(pData.theme, false);
+          }
+        }
+      } catch {
+        // Игнорируем ошибку чтения профиля
+      }
+
+      // Подписываемся на список комнат пользователя на главном экране
+      subscribeToUserSavedRooms(user.uid);
+
       const urlRoomCode = getRoomCodeFromUrl();
       if (urlRoomCode && !hasAutoJoinedFromUrl && !activeRoomId) {
         hasAutoJoinedFromUrl = true;
         roomCodeInput.value = urlRoomCode;
         try {
           const snap = await getDoc(roomDocRef(urlRoomCode));
-          if (snap.exists()) {
-            await enterRoom(urlRoomCode, false);
-          } else {
+          if (!snap.exists()) {
             lobbyStatusText.textContent = `Комната ${urlRoomCode} не найдена.`;
+            return;
           }
+          const invitedRoomName = snap.data().roomName || "";
+
+          // Если друг заходит по ссылке первый раз и ещё не задавал никнейм — спрашиваем его
+          if (!hasSavedNickname) {
+            pendingInviteRoomCode = urlRoomCode;
+            inviteModalRoomTitle.textContent = invitedRoomName || "Добро пожаловать в комнату";
+            inviteModalRoomCode.textContent = urlRoomCode;
+            inviteNicknameInput.value = "";
+            inviteNicknameModal.classList.remove("hidden");
+            setTimeout(() => inviteNicknameInput.focus(), 50);
+            return;
+          }
+
+          await enterRoom(urlRoomCode, false, invitedRoomName);
         } catch {
           // Оставляем пользователя в лобби
         }
