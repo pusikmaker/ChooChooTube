@@ -1198,6 +1198,8 @@
       deleteDoc,
       onSnapshot,
       collection,
+      query,
+      where,
       serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
@@ -1381,28 +1383,32 @@
       return doc(db, "artifacts", appId, "public", "data", "rooms", roomId);
     }
 
-    function chatCollectionRef(roomId) {
-      return collection(db, "artifacts", appId, "public", "data", "rooms", roomId, "messages");
+    function chatCollectionRef() {
+      return collection(db, "artifacts", appId, "public", "data", "room_messages");
     }
 
-    function queueCollectionRef(roomId) {
-      return collection(db, "artifacts", appId, "public", "data", "rooms", roomId, "queue");
+    function queueCollectionRef() {
+      return collection(db, "artifacts", appId, "public", "data", "room_queue");
     }
 
-    function membersCollectionRef(roomId) {
-      return collection(db, "artifacts", appId, "public", "data", "rooms", roomId, "members");
+    function membersCollectionRef() {
+      return collection(db, "artifacts", appId, "public", "data", "room_members");
+    }
+
+    function memberDocRef(roomId, uid) {
+      return doc(db, "artifacts", appId, "public", "data", "room_members", `${roomId}_${uid}`);
     }
 
     function userProfileDocRef(uid) {
       return doc(db, "artifacts", appId, "public", "data", "user_profiles", uid);
     }
 
-    function userSavedRoomsCollectionRef(uid) {
-      return collection(db, "artifacts", appId, "public", "data", "user_profiles", uid, "saved_rooms");
+    function userSavedRoomsCollectionRef() {
+      return collection(db, "artifacts", appId, "public", "data", "user_saved_rooms");
     }
 
     function userSavedRoomDocRef(uid, roomId) {
-      return doc(db, "artifacts", appId, "public", "data", "user_profiles", uid, "saved_rooms", roomId);
+      return doc(db, "artifacts", appId, "public", "data", "user_saved_rooms", `${uid}_${roomId}`);
     }
 
     async function syncServerClock() {
@@ -2670,7 +2676,7 @@
       if (!roomData) return;
       lastRemoteState = roomData;
 
-      // 1. Звуковая реакция из саундпада от другого участника
+      // 1. Звуковая реакция из саундпада от другого участника (только свежие события < 12 сек)
       if (
         roomData.soundEvent &&
         roomData.soundEvent.id &&
@@ -2678,7 +2684,10 @@
         roomData.soundEvent.bySession !== clientSessionId
       ) {
         lastAppliedSoundEventId = roomData.soundEvent.id;
-        playSoundpadEffect(roomData.soundEvent.soundId);
+        const eventAgeMs = Math.abs(getEstimatedServerNowMs() - (Number(roomData.soundEvent.at) || 0));
+        if (eventAgeMs < 12000) {
+          playSoundpadEffect(roomData.soundEvent.soundId);
+        }
       }
 
       // 2. Название комнаты
@@ -2723,7 +2732,9 @@
 
       heartbeatInterval = setInterval(() => {
         if (!activeRoomId || !currentUser) return;
-        updateDoc(doc(membersCollectionRef(activeRoomId), currentUser.uid), {
+        updateDoc(memberDocRef(activeRoomId, currentUser.uid), {
+          roomId: activeRoomId,
+          uid: currentUser.uid,
           nickname: userNickname,
           lastSeen: serverTimestamp(),
           lastSeenClientMs: Date.now()
@@ -2789,7 +2800,8 @@
     async function sendSystemChatMessage(roomId, text) {
       if (!roomId || !text) return;
       try {
-        await addDoc(chatCollectionRef(roomId), {
+        await addDoc(chatCollectionRef(), {
+          roomId,
           type: "system",
           text,
           createdAtClientMs: Date.now(),
@@ -2854,6 +2866,7 @@
       if (!currentUser) return;
       try {
         await setDoc(userSavedRoomDocRef(currentUser.uid, roomId), {
+          uid: currentUser.uid,
           roomId,
           roomName: cleanName,
           lastVisitedMs: Date.now(),
@@ -2908,15 +2921,17 @@
       if (!currentUser) return;
       if (savedRoomsUnsubscribe) savedRoomsUnsubscribe();
 
+      const savedRoomsQuery = query(userSavedRoomsCollectionRef(), where("uid", "==", currentUser.uid));
       savedRoomsUnsubscribe = onSnapshot(
-        userSavedRoomsCollectionRef(currentUser.uid),
+        savedRoomsQuery,
         (snapshot) => {
           const mergedMap = {};
           loadLocalSavedRooms().forEach((item) => {
             if (item && item.roomId) mergedMap[item.roomId] = item;
           });
           snapshot.forEach((docSnap) => {
-            mergedMap[docSnap.id] = { id: docSnap.id, ...docSnap.data() };
+            const d = docSnap.data();
+            if (d && d.roomId) mergedMap[d.roomId] = { id: docSnap.id, ...d };
           });
           renderSavedRoomsList(Object.values(mergedMap));
         },
@@ -2998,6 +3013,8 @@
       const data = snap.data();
       activeRoomId = cleanRoomId;
       currentRoomName = data.roomName || `Комната ${cleanRoomId}`;
+      // Запоминаем последний звук комнаты, чтобы не проигрывать его повторно при входе
+      lastAppliedSoundEventId = data.soundEvent?.id || null;
 
       headerRoomName.textContent = currentRoomName;
       headerRoomCode.textContent = cleanRoomId;
@@ -3016,7 +3033,8 @@
       await rememberRoomForUser(cleanRoomId, currentRoomName);
 
       try {
-        await setDoc(doc(membersCollectionRef(cleanRoomId), currentUser.uid), {
+        await setDoc(memberDocRef(cleanRoomId, currentUser.uid), {
+          roomId: cleanRoomId,
           uid: currentUser.uid,
           nickname: userNickname,
           isHost: data.hostUid === currentUser.uid,
@@ -3040,12 +3058,18 @@
       );
 
       // Подписка на чат
+      const roomChatQuery = query(chatCollectionRef(), where("roomId", "==", cleanRoomId));
       chatUnsubscribe = onSnapshot(
-        chatCollectionRef(cleanRoomId),
+        roomChatQuery,
         (snapshot) => {
           const msgs = [];
           snapshot.forEach((d) => msgs.push({ id: d.id, ...d.data() }));
           msgs.sort((a, b) => (a.createdAtClientMs || 0) - (b.createdAtClientMs || 0));
+
+          if (msgs.length === 0) {
+            chatMessagesList.innerHTML = `<div class="text-xs text-center text-[var(--text-secondary)] py-8">Чат комнаты готов. Напишите первое сообщение!</div>`;
+            return;
+          }
 
           chatMessagesList.innerHTML = msgs.slice(-120).map((m) => {
             if (m.type === "system") {
@@ -3066,13 +3090,14 @@
           chatMessagesList.scrollTop = chatMessagesList.scrollHeight;
         },
         (err) => {
-          console.warn("Chat listener error:", err?.message || err);
+          chatMessagesList.innerHTML = `<div class="text-xs text-center text-amber-400 py-6">Ошибка загрузки чата: ${escapeHtml(err?.message || "нет доступа")}</div>`;
         }
       );
 
       // Подписка на очередь
+      const roomQueueQuery = query(queueCollectionRef(), where("roomId", "==", cleanRoomId));
       queueUnsubscribe = onSnapshot(
-        queueCollectionRef(cleanRoomId),
+        roomQueueQuery,
         (snapshot) => {
           const items = [];
           snapshot.forEach((d) => items.push({ id: d.id, ...d.data() }));
@@ -3097,13 +3122,14 @@
           `).join("");
         },
         (err) => {
-          console.warn("Queue listener error:", err?.message || err);
+          queueList.innerHTML = `<div class="text-xs text-center text-amber-400 py-6">Ошибка загрузки очереди: ${escapeHtml(err?.message || "нет доступа")}</div>`;
         }
       );
 
       // Подписка на участников
+      const roomMembersQuery = query(membersCollectionRef(), where("roomId", "==", cleanRoomId));
       membersUnsubscribe = onSnapshot(
-        membersCollectionRef(cleanRoomId),
+        roomMembersQuery,
         (snapshot) => {
           const members = [];
           const now = Date.now();
@@ -3125,7 +3151,7 @@
           `).join("");
         },
         (err) => {
-          console.warn("Members listener error:", err?.message || err);
+          peopleList.innerHTML = `<div class="text-xs text-center text-amber-400 py-6">Ошибка списка участников: ${escapeHtml(err?.message || "нет доступа")}</div>`;
         }
       );
 
@@ -3139,6 +3165,7 @@
       lastRemoteState = null;
       activeMediaKey = null;
       activeMediaType = null;
+      lastAppliedSoundEventId = null;
 
       cleanupRoomListeners();
       resetAllPlayers();
@@ -3150,7 +3177,7 @@
 
       if (leavingRoomId && currentUser) {
         try {
-          await deleteDoc(doc(membersCollectionRef(leavingRoomId), currentUser.uid));
+          await deleteDoc(memberDocRef(leavingRoomId, currentUser.uid));
         } catch {}
         await sendSystemChatMessage(leavingRoomId, `${userNickname} вышел(ла) из комнаты`);
       }
@@ -3395,7 +3422,8 @@
       if (!parsed) return;
       videoUrlInput.value = "";
       try {
-        await addDoc(queueCollectionRef(activeRoomId), {
+        await addDoc(queueCollectionRef(), {
+          roomId: activeRoomId,
           videoUrl: parsed.rawUrl,
           title: parsed.title,
           addedBy: userNickname,
@@ -3413,7 +3441,7 @@
         const qUrl = playBtn.getAttribute("data-queue-url");
         if (qUrl) await loadVideoImmediately(qUrl);
         if (qId) {
-          try { await deleteDoc(doc(queueCollectionRef(activeRoomId), qId)); } catch {}
+          try { await deleteDoc(doc(queueCollectionRef(), qId)); } catch {}
         }
         return;
       }
@@ -3421,7 +3449,7 @@
       if (delBtn && activeRoomId) {
         const qId = delBtn.getAttribute("data-del-queue");
         if (qId) {
-          try { await deleteDoc(doc(queueCollectionRef(activeRoomId), qId)); } catch {}
+          try { await deleteDoc(doc(queueCollectionRef(), qId)); } catch {}
         }
       }
     });
@@ -3563,7 +3591,8 @@
       if (!text || !activeRoomId || !currentUser) return;
       chatInput.value = "";
       try {
-        await addDoc(chatCollectionRef(activeRoomId), {
+        await addDoc(chatCollectionRef(), {
+          roomId: activeRoomId,
           type: "user",
           uid: currentUser.uid,
           nickname: userNickname,
@@ -3571,7 +3600,12 @@
           createdAtClientMs: Date.now(),
           createdAt: serverTimestamp()
         });
-      } catch {}
+      } catch (err) {
+        chatMessagesList.insertAdjacentHTML(
+          "beforeend",
+          `<div class="text-xs text-center text-amber-400 py-1">Не удалось отправить сообщение: ${escapeHtml(err?.message || "ошибка сети")}</div>`
+        );
+      }
     });
 
     sidebarTabs.forEach((tabBtn) => {
