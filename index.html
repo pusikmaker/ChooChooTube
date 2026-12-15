@@ -1,0 +1,2234 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="retrowave">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>ChooChooTube — Совместный просмотр видео</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Russo+One&display=swap" rel="stylesheet" />
+  <style>
+    :root,
+    [data-theme="retrowave"] {
+      --bg-main: #08070a;
+      --bg-surface: rgba(18, 14, 22, 0.92);
+      --bg-surface-solid: #120e16;
+      --bg-input: #0e0b12;
+      --border-subtle: rgba(255, 106, 0, 0.24);
+      --border-strong: rgba(255, 122, 24, 0.55);
+      --text-primary: #f8f5f2;
+      --text-secondary: #a89ea8;
+      --accent: #ff6a00;
+      --accent-hover: #ff8524;
+      --accent-soft: rgba(255, 106, 0, 0.14);
+      --accent-glow: 0 0 22px rgba(255, 106, 0, 0.28);
+      --grid-line: rgba(255, 106, 0, 0.06);
+      --chat-msg-bg: rgba(255, 255, 255, 0.04);
+      --chat-own-bg: rgba(255, 106, 0, 0.16);
+      --chat-system-bg: rgba(255, 106, 0, 0.09);
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --danger-border: rgba(239, 68, 68, 0.42);
+      --danger-text: #fca5a5;
+    }
+
+    [data-theme="light"] {
+      --bg-main: #f5f5f7;
+      --bg-surface: rgba(255, 255, 255, 0.96);
+      --bg-surface-solid: #ffffff;
+      --bg-input: #f0f1f5;
+      --border-subtle: rgba(234, 88, 12, 0.2);
+      --border-strong: rgba(234, 88, 12, 0.5);
+      --text-primary: #141418;
+      --text-secondary: #5c5c6b;
+      --accent: #ea580c;
+      --accent-hover: #f97316;
+      --accent-soft: rgba(234, 88, 12, 0.1);
+      --accent-glow: 0 6px 20px rgba(234, 88, 12, 0.16);
+      --grid-line: rgba(234, 88, 12, 0.045);
+      --chat-msg-bg: #f3f4f6;
+      --chat-own-bg: rgba(234, 88, 12, 0.12);
+      --chat-system-bg: rgba(234, 88, 12, 0.08);
+      --danger-bg: rgba(220, 38, 38, 0.09);
+      --danger-border: rgba(220, 38, 38, 0.35);
+      --danger-text: #dc2626;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-main);
+      color: var(--text-primary);
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 36px 36px;
+      transition: background-color 0.75s cubic-bezier(0.22, 1, 0.36, 1), color 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .brand-font {
+      font-family: "Russo One", sans-serif;
+      letter-spacing: 0.04em;
+    }
+
+    .surface-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: background-color 0.75s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .input-field {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .input-field:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .input-field::placeholder {
+      color: var(--text-secondary);
+      opacity: 0.78;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+      color: #ffffff;
+      font-weight: 700;
+      border: none;
+      box-shadow: var(--accent-glow);
+      transition: transform 0.15s ease, filter 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.07);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      font-weight: 600;
+      transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--border-strong);
+      background: var(--accent-soft);
+      transform: translateY(-1px);
+    }
+
+    .btn-danger {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      border: 1px solid var(--danger-border);
+      font-weight: 600;
+      transition: filter 0.2s ease, transform 0.15s ease;
+    }
+
+    .btn-danger:hover {
+      filter: brightness(1.1);
+      transform: translateY(-1px);
+    }
+
+    /* Адаптивный контейнер плеера 16:9 */
+    .player-aspect {
+      position: relative;
+      width: 100%;
+      padding-top: 56.25%;
+      background: #000000;
+      border-radius: 1rem;
+      overflow: hidden;
+    }
+
+    .player-aspect > .player-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Полноэкранный режим: нативный Fullscreen API (на весь монитор) */
+    .player-aspect:fullscreen,
+    .player-aspect:-webkit-full-screen,
+    .player-aspect:-moz-full-screen {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      max-width: none !important;
+      max-height: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      border-radius: 0 !important;
+      background: #000000 !important;
+    }
+
+    .player-aspect:fullscreen > .player-layer,
+    .player-aspect:-webkit-full-screen > .player-layer,
+    .player-aspect:-moz-full-screen > .player-layer {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+    }
+
+    /* Резервный полноэкранный режим поверх всего окна (когда песочница блокирует монитор) */
+    body.pseudo-fs-active {
+      overflow: hidden !important;
+    }
+
+    body.pseudo-fs-active #appHeader,
+    body.pseudo-fs-active #urlBarCard,
+    body.pseudo-fs-active #playerStatusBar,
+    body.pseudo-fs-active #sidebarColumn {
+      display: none !important;
+    }
+
+    body.pseudo-fs-active #playerCardWrapper {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      transform: none !important;
+      border: none !important;
+      background: transparent !important;
+    }
+
+    .player-aspect.pseudo-fullscreen {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      padding-top: 0 !important;
+      margin: 0 !important;
+      z-index: 2147483647 !important;
+      border-radius: 0 !important;
+      background: #000000 !important;
+    }
+
+    /* Кастомный скроллбар */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 9999px;
+    }
+
+    /* Кнопка-переключатель дня и ночи без текста */
+    .celestial-toggle {
+      position: relative;
+      width: 68px;
+      height: 36px;
+      border-radius: 9999px;
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+      cursor: pointer;
+      transition: background 0.7s ease, border-color 0.7s ease, box-shadow 0.4s ease, transform 0.15s ease;
+    }
+
+    .celestial-toggle:hover {
+      transform: translateY(-1px);
+      box-shadow: var(--accent-glow);
+    }
+
+    [data-theme="retrowave"] .celestial-toggle {
+      background: linear-gradient(180deg, #090612 0%, #1d112b 100%);
+    }
+
+    [data-theme="light"] .celestial-toggle {
+      background: linear-gradient(180deg, #ff9a44 0%, #ffd56b 100%);
+    }
+
+    .celestial-orb-sun,
+    .celestial-orb-moon {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+    }
+
+    /* Солнце (поднимается при светлой теме, заходит при тёмной) */
+    .celestial-orb-sun {
+      right: 7px;
+      top: 5px;
+      background: radial-gradient(circle at 35% 35%, #fff7cc, #ff8c00);
+      box-shadow: 0 0 12px #ff9d00, 0 0 22px rgba(255, 140, 0, 0.75);
+    }
+
+    [data-theme="retrowave"] .celestial-orb-sun {
+      transform: translateY(34px) scale(0.6);
+      opacity: 0;
+    }
+
+    [data-theme="light"] .celestial-orb-sun {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+
+    /* Луна и звёзды (появляются ночью, уходят днём) */
+    .celestial-orb-moon {
+      left: 7px;
+      top: 5px;
+      background: #f8fafc;
+      box-shadow: inset -6px -2px 0 0 #cbd5e1, 0 0 10px rgba(255, 255, 255, 0.5);
+    }
+
+    [data-theme="retrowave"] .celestial-orb-moon {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+
+    [data-theme="light"] .celestial-orb-moon {
+      transform: translateY(-34px) scale(0.6);
+      opacity: 0;
+    }
+
+    .celestial-stars {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
+
+    [data-theme="retrowave"] .celestial-stars {
+      opacity: 1;
+    }
+
+    [data-theme="light"] .celestial-stars {
+      opacity: 0;
+    }
+
+    /* Полноэкранная анимация смены освещения (рассвет / сумерки без силуэтов) */
+    #skyTransitionOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    #skyTransitionOverlay.animate-sunrise {
+      animation: skyLightShift 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      background: radial-gradient(ellipse at 50% 100%, rgba(255, 214, 102, 0.52) 0%, rgba(255, 122, 0, 0.26) 48%, rgba(255, 250, 240, 0.14) 82%, transparent 100%);
+    }
+
+    #skyTransitionOverlay.animate-nightfall {
+      animation: skyLightShift 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      background: radial-gradient(ellipse at 50% 0%, rgba(30, 16, 53, 0.65) 0%, rgba(8, 7, 10, 0.62) 58%, rgba(8, 7, 10, 0.35) 100%);
+    }
+
+    @keyframes skyLightShift {
+      0% { opacity: 0; }
+      35% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+  <!-- Анимационный слой смены освещения -->
+  <div id="skyTransitionOverlay" aria-hidden="true"></div>
+
+  <!-- ВЕРХНЯЯ ШАПКА -->
+  <header id="appHeader" class="w-full border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Логотип -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl btn-primary flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+        </div>
+        <span class="brand-font text-xl sm:text-2xl tracking-wide bg-gradient-to-r from-[var(--accent)] to-amber-400 bg-clip-text text-transparent">
+          ChooChooTube
+        </span>
+      </div>
+
+      <!-- Кнопки управления комнатой и переключатель темы -->
+      <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 ml-auto">
+        <div id="roomHeaderControls" class="hidden flex-wrap items-center gap-2.5 sm:gap-3">
+          <div class="px-4 py-2.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--border-strong)] flex items-center gap-2">
+            <span class="text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">КОД:</span>
+            <span id="headerRoomCode" class="brand-font text-sm sm:text-base text-[var(--accent)] tracking-widest">------</span>
+          </div>
+
+          <button id="copyCodeBtn" type="button" class="btn-secondary px-4 py-2.5 rounded-xl text-sm sm:text-base flex items-center gap-2 cursor-pointer">
+            <span>📋</span>
+            <span id="copyCodeLabel">Копировать код</span>
+          </button>
+
+          <button id="copyLinkBtn" type="button" class="btn-secondary px-4 py-2.5 rounded-xl text-sm sm:text-base flex items-center gap-2 cursor-pointer">
+            <span>🔗</span>
+            <span id="copyLinkLabel">Копировать ссылку</span>
+          </button>
+
+          <button id="leaveRoomBtn" type="button" class="btn-danger px-4 py-2.5 rounded-xl text-sm sm:text-base flex items-center gap-2 cursor-pointer">
+            <span>🚪</span>
+            <span>Выйти</span>
+          </button>
+        </div>
+
+        <!-- Переключатель темы (только графическая кнопка без текста) -->
+        <button id="themeToggleBtn" type="button" aria-label="Переключить тему" class="celestial-toggle shrink-0">
+          <span class="celestial-stars">
+            <span style="position:absolute;top:8px;right:16px;width:2px;height:2px;background:#fff;border-radius:50%;"></span>
+            <span style="position:absolute;top:18px;right:11px;width:2.5px;height:2.5px;background:#ffb703;border-radius:50%;"></span>
+            <span style="position:absolute;top:24px;right:22px;width:1.5px;height:1.5px;background:#fff;border-radius:50%;"></span>
+          </span>
+          <span class="celestial-orb-moon"></span>
+          <span class="celestial-orb-sun"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ЭКРАН 1: ЛОББИ (СОЗДАНИЕ / ВХОД В КОМНАТУ) -->
+  <main id="lobbyView" class="flex-1 flex items-center justify-center p-4 sm:p-6">
+    <div class="surface-card w-full max-w-lg rounded-3xl p-6 sm:p-8 shadow-2xl">
+      <div class="text-center mb-7">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl btn-primary mb-4">
+          <svg class="w-8 h-8 text-white" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+        </div>
+        <h1 class="brand-font text-2xl sm:text-3xl mb-2">ChooChooTube</h1>
+        <p class="text-sm sm:text-base text-[var(--text-secondary)]">
+          Смотрите YouTube и видео по ссылке синхронно с друзьями
+        </p>
+      </div>
+
+      <!-- Имя пользователя -->
+      <div class="mb-5">
+        <label for="nicknameInput" class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
+          Ваш никнейм
+        </label>
+        <input
+          id="nicknameInput"
+          type="text"
+          maxlength="24"
+          placeholder="Введите имя..."
+          class="input-field w-full px-4 py-3 rounded-xl text-sm sm:text-base"
+        />
+      </div>
+
+      <!-- Кнопка создания новой комнаты -->
+      <button
+        id="createRoomBtn"
+        type="button"
+        class="btn-primary w-full py-3.5 px-5 rounded-xl text-base flex items-center justify-center gap-2 cursor-pointer mb-6"
+      >
+        <span>⚡</span>
+        <span>Создать комнату</span>
+      </button>
+
+      <div class="relative flex py-2 items-center mb-6">
+        <div class="flex-grow border-t border-[var(--border-subtle)]"></div>
+        <span class="flex-shrink mx-4 text-xs uppercase tracking-widest text-[var(--text-secondary)]">или войти по коду</span>
+        <div class="flex-grow border-t border-[var(--border-subtle)]"></div>
+      </div>
+
+      <!-- Вход по коду -->
+      <form id="joinRoomForm" class="flex flex-col sm:flex-row gap-3">
+        <input
+          id="roomCodeInput"
+          type="text"
+          maxlength="12"
+          placeholder="Код комнаты (напр. K9X2P4)"
+          class="input-field flex-1 px-4 py-3 rounded-xl text-sm sm:text-base uppercase tracking-widest font-semibold"
+        />
+        <button
+          type="submit"
+          class="btn-secondary px-6 py-3 rounded-xl text-sm sm:text-base cursor-pointer shrink-0"
+        >
+          Войти →
+        </button>
+      </form>
+
+      <!-- Статус подключения -->
+      <p id="lobbyStatusText" class="mt-4 text-center text-xs text-[var(--text-secondary)]">
+        Подключение к серверу синхронизации...
+      </p>
+    </div>
+  </main>
+
+  <!-- ЭКРАН 2: КОМНАТА ПРОСМОТРА -->
+  <main id="roomView" class="hidden flex-1 w-full max-w-[1440px] mx-auto p-3 sm:p-5">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+
+      <!-- ЛЕВАЯ ЧАСТЬ: ПОЛЕ ССЫЛКИ + ПЛЕЕР -->
+      <div class="lg:col-span-8 flex flex-col gap-4">
+
+        <!-- Строка вставки ссылки -->
+        <form id="videoUrlForm" class="surface-card rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row gap-2.5 sm:gap-3">
+          <input
+            id="videoUrlInput"
+            type="text"
+            autocomplete="off"
+            placeholder="Вставьте ссылку"
+            class="input-field flex-1 px-4 py-3 rounded-xl text-sm sm:text-base"
+          />
+          <div class="flex gap-2.5 shrink-0">
+            <button
+              type="submit"
+              class="btn-primary flex-1 sm:flex-initial px-5 py-3 rounded-xl text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>▶</span>
+              <span>Загрузить сейчас</span>
+            </button>
+            <button
+              id="addToQueueBtn"
+              type="button"
+              class="btn-secondary px-4 py-3 rounded-xl text-sm sm:text-base cursor-pointer"
+            >
+              + В очередь
+            </button>
+          </div>
+        </form>
+
+        <!-- Блок плеера -->
+        <div id="playerCardWrapper" class="surface-card rounded-2xl p-2.5 sm:p-3">
+          <div id="playerContainer" tabindex="-1" class="player-aspect">
+
+            <!-- 1. Стартовый пустой экран -->
+            <div id="emptyPlayerState" class="player-layer flex flex-col items-center justify-center text-center p-6 bg-gradient-to-b from-black/80 to-neutral-950">
+              <div class="w-16 h-16 rounded-2xl bg-[var(--accent-soft)] border border-[var(--border-strong)] flex items-center justify-center mb-4">
+                <svg class="w-8 h-8 text-[var(--accent)]" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </div>
+              <h2 class="brand-font text-lg sm:text-xl text-white mb-1">Плеер готов к работе</h2>
+              <p class="text-xs sm:text-sm text-neutral-400 max-w-md">
+                Вставьте ссылку сверху, чтобы запустить видео синхронно для всех участников комнаты
+              </p>
+            </div>
+
+            <!-- 2. Слой YouTube IFrame Player API -->
+            <div id="ytPlayerLayer" class="player-layer hidden">
+              <div id="ytPlayerMount" class="w-full h-full"></div>
+            </div>
+
+            <!-- 3. Слой HTML5 / HLS (.mp4, .webm, .m3u8) -->
+            <div id="html5PlayerLayer" class="player-layer hidden">
+              <video id="html5Video" class="w-full h-full bg-black" controls playsinline></video>
+            </div>
+
+            <!-- 4. Слой универсального Iframe (Vimeo, RuTube, VK, Twitch и др.) -->
+            <div id="genericIframeLayer" class="player-layer hidden">
+              <iframe
+                id="genericIframe"
+                class="w-full h-full border-0"
+                allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+                allowfullscreen
+                referrerpolicy="strict-origin-when-cross-origin"
+              ></iframe>
+            </div>
+
+            <!-- Плавающая кнопка включения звука при автозапуске -->
+            <button
+              id="unmuteFloatingBtn"
+              type="button"
+              class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 z-30 btn-primary px-5 py-2.5 rounded-full text-sm shadow-2xl cursor-pointer"
+            >
+              🔊 Включить звук
+            </button>
+
+            <!-- Кнопка сворачивания в полноэкранном режиме (исчезает через 3 сек) -->
+            <button
+              id="exitPseudoFsBtn"
+              type="button"
+              class="hidden opacity-0 pointer-events-none transition-opacity duration-500 fixed top-4 right-4 z-[2147483647] bg-black/85 hover:bg-black text-white border border-orange-500/60 px-4 py-2 rounded-xl text-sm font-semibold shadow-xl cursor-pointer"
+            >
+              ✕ Свернуть (Esc)
+            </button>
+
+            <!-- Оверлей ошибки YouTube в изолированной песочнице -->
+            <div id="ytErrorOverlay" class="hidden player-layer z-20 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center text-center p-6">
+              <div class="w-12 h-12 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 text-xl mb-3">
+                ⚠️
+              </div>
+              <h3 class="text-base sm:text-lg font-bold text-white mb-1">YouTube ограничил воспроизведение в окне предпросмотра</h3>
+              <p class="text-xs sm:text-sm text-neutral-300 max-w-md mb-4">
+                На реальном домене или при открытии файла напрямую в браузере YouTube работает без ограничений.
+              </p>
+              <button id="retryYtLoadBtn" type="button" class="btn-primary px-5 py-2.5 rounded-xl text-sm cursor-pointer">
+                🔄 Повторить загрузку
+              </button>
+            </div>
+          </div>
+
+          <!-- Нижняя панель с кнопкой полного экрана -->
+          <div id="playerStatusBar" class="mt-3 pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-end gap-3 text-xs sm:text-sm">
+            <span id="lastUpdaterText" class="text-xs text-[var(--text-secondary)]"></span>
+            <button
+              id="fullscreenBtn"
+              type="button"
+              class="btn-secondary px-3.5 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-2 cursor-pointer"
+            >
+              <span>⛶</span>
+              <span id="fullscreenBtnLabel">На весь экран</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ПРАВАЯ ЧАСТЬ: ЧАТ, ОЧЕРЕДЬ И УЧАСТНИКИ -->
+      <aside id="sidebarColumn" class="lg:col-span-4 surface-card rounded-2xl overflow-hidden flex flex-col h-[540px] lg:h-[640px]">
+        <!-- Вкладки -->
+        <div class="grid grid-cols-3 border-b border-[var(--border-subtle)] bg-[var(--bg-input)]">
+          <button
+            type="button"
+            data-tab="chat"
+            class="sidebar-tab py-3.5 px-2 text-xs sm:text-sm font-bold border-b-2 border-[var(--accent)] text-[var(--accent)] flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span>💬</span>
+            <span>Чат</span>
+          </button>
+          <button
+            type="button"
+            data-tab="queue"
+            class="sidebar-tab py-3.5 px-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-[var(--text-secondary)] flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span>📜</span>
+            <span>Очередь</span>
+            <span id="queueCountBadge" class="px-1.5 py-0.2 rounded-full text-[11px] bg-[var(--accent-soft)] text-[var(--accent)]">0</span>
+          </button>
+          <button
+            type="button"
+            data-tab="people"
+            class="sidebar-tab py-3.5 px-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-[var(--text-secondary)] flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span>👥</span>
+            <span>Люди</span>
+            <span id="peopleCountBadge" class="px-1.5 py-0.2 rounded-full text-[11px] bg-[var(--accent-soft)] text-[var(--accent)]">1</span>
+          </button>
+        </div>
+
+        <!-- Вкладка 1: Чат -->
+        <div id="tabPanelChat" class="flex-1 flex flex-col min-h-0">
+          <div id="chatMessagesList" class="flex-1 overflow-y-auto p-3.5 space-y-2.5"></div>
+          <form id="chatForm" class="p-3 border-t border-[var(--border-subtle)] flex gap-2">
+            <input
+              id="chatInput"
+              type="text"
+              maxlength="300"
+              placeholder="Написать сообщение..."
+              class="input-field flex-1 px-3.5 py-2.5 rounded-xl text-sm"
+            />
+            <button type="submit" class="btn-primary px-4 py-2.5 rounded-xl text-sm cursor-pointer shrink-0">
+              ➤
+            </button>
+          </form>
+        </div>
+
+        <!-- Вкладка 2: Очередь -->
+        <div id="tabPanelQueue" class="hidden flex-1 flex flex-col min-h-0">
+          <div id="queueList" class="flex-1 overflow-y-auto p-3.5 space-y-2.5"></div>
+        </div>
+
+        <!-- Вкладка 3: Участники -->
+        <div id="tabPanelPeople" class="hidden flex-1 flex flex-col min-h-0">
+          <div id="peopleList" class="flex-1 overflow-y-auto p-3.5 space-y-2"></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      collection
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ============================================================
+    // 1. КОНФИГУРАЦИЯ FIREBASE ПРОЕКТА ChooChooTube
+    // ============================================================
+    const USER_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDeVXFpWmOxnqmI35XItV8OyArF3FqHkJY",
+      authDomain: "choochootube-cb696.firebaseapp.com",
+      projectId: "choochootube-cb696",
+      storageBucket: "choochootube-cb696.firebasestorage.app",
+      messagingSenderId: "514091858712",
+      appId: "1:514091858712:web:77c4e266ab7a6387e73c6d"
+    };
+
+    const hasCustomUserConfig =
+      USER_FIREBASE_CONFIG &&
+      typeof USER_FIREBASE_CONFIG.apiKey === "string" &&
+      USER_FIREBASE_CONFIG.apiKey.length > 10;
+
+    const envFirebaseConfig =
+      typeof __firebase_config !== "undefined" ? JSON.parse(__firebase_config) : null;
+
+    const firebaseConfig = hasCustomUserConfig ? USER_FIREBASE_CONFIG : envFirebaseConfig;
+    const appId = typeof __app_id !== "undefined" ? __app_id : "choochootube-app";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // ============================================================
+    // 2. ССЫЛКИ НА ЭЛЕМЕНТЫ ИНТЕРФЕЙСА
+    // ============================================================
+    const themeToggleBtn = document.getElementById("themeToggleBtn");
+    const skyTransitionOverlay = document.getElementById("skyTransitionOverlay");
+
+    const lobbyView = document.getElementById("lobbyView");
+    const roomView = document.getElementById("roomView");
+    const roomHeaderControls = document.getElementById("roomHeaderControls");
+    const headerRoomCode = document.getElementById("headerRoomCode");
+    const copyCodeBtn = document.getElementById("copyCodeBtn");
+    const copyCodeLabel = document.getElementById("copyCodeLabel");
+    const copyLinkBtn = document.getElementById("copyLinkBtn");
+    const copyLinkLabel = document.getElementById("copyLinkLabel");
+    const leaveRoomBtn = document.getElementById("leaveRoomBtn");
+
+    const nicknameInput = document.getElementById("nicknameInput");
+    const createRoomBtn = document.getElementById("createRoomBtn");
+    const joinRoomForm = document.getElementById("joinRoomForm");
+    const roomCodeInput = document.getElementById("roomCodeInput");
+    const lobbyStatusText = document.getElementById("lobbyStatusText");
+
+    const videoUrlForm = document.getElementById("videoUrlForm");
+    const videoUrlInput = document.getElementById("videoUrlInput");
+    const addToQueueBtn = document.getElementById("addToQueueBtn");
+
+    const playerContainer = document.getElementById("playerContainer");
+    const emptyPlayerState = document.getElementById("emptyPlayerState");
+    const ytPlayerLayer = document.getElementById("ytPlayerLayer");
+    const ytPlayerMount = document.getElementById("ytPlayerMount");
+    const html5PlayerLayer = document.getElementById("html5PlayerLayer");
+    const html5Video = document.getElementById("html5Video");
+    const genericIframeLayer = document.getElementById("genericIframeLayer");
+    const genericIframe = document.getElementById("genericIframe");
+    const unmuteFloatingBtn = document.getElementById("unmuteFloatingBtn");
+    const exitPseudoFsBtn = document.getElementById("exitPseudoFsBtn");
+    const ytErrorOverlay = document.getElementById("ytErrorOverlay");
+    const retryYtLoadBtn = document.getElementById("retryYtLoadBtn");
+
+    const lastUpdaterText = document.getElementById("lastUpdaterText");
+    const fullscreenBtn = document.getElementById("fullscreenBtn");
+    const fullscreenBtnLabel = document.getElementById("fullscreenBtnLabel");
+
+    const sidebarTabs = document.querySelectorAll(".sidebar-tab");
+    const tabPanelChat = document.getElementById("tabPanelChat");
+    const tabPanelQueue = document.getElementById("tabPanelQueue");
+    const tabPanelPeople = document.getElementById("tabPanelPeople");
+    const chatMessagesList = document.getElementById("chatMessagesList");
+    const chatForm = document.getElementById("chatForm");
+    const chatInput = document.getElementById("chatInput");
+    const queueList = document.getElementById("queueList");
+    const queueCountBadge = document.getElementById("queueCountBadge");
+    const peopleList = document.getElementById("peopleList");
+    const peopleCountBadge = document.getElementById("peopleCountBadge");
+
+    // ============================================================
+    // 3. СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+    // ============================================================
+    let currentUser = null;
+    let userNickname = `Зритель-${Math.floor(100 + Math.random() * 900)}`;
+    nicknameInput.value = userNickname;
+
+    let activeRoomId = null;
+    let ytPlayer = null;
+    let ytPlayerReady = false;
+    let ytUseNoCookie = false;
+    let ytApiLoaded = false;
+    let ytApiReadyPromise = null;
+    let ytSeekPollInterval = null;
+
+    let hlsInstance = null;
+    let activeMediaKey = null;
+    let activeMediaType = null;
+    let lastKnownYtTime = 0;
+    let lastRemoteState = null;
+
+    let roomUnsubscribe = null;
+    let chatUnsubscribe = null;
+    let queueUnsubscribe = null;
+    let membersUnsubscribe = null;
+    let heartbeatInterval = null;
+    let driftCheckInterval = null;
+
+    let currentQueueItems = [];
+    let suppressOutgoingUntil = 0;
+    let isPseudoFullscreen = false;
+    let pseudoFsHideTimer = null;
+    let hasAutoJoinedFromUrl = false;
+
+    // ============================================================
+    // 4. УПРАВЛЕНИЕ ТЕМОЙ (РЕТРОВЕЙВ / СВЕТЛАЯ С АНИМАЦИЕЙ)
+    // ============================================================
+    let skyAnimTimeout = null;
+
+    function playSkyTransition(targetTheme) {
+      if (!skyTransitionOverlay) return;
+      if (skyAnimTimeout) {
+        clearTimeout(skyAnimTimeout);
+        skyAnimTimeout = null;
+      }
+      skyTransitionOverlay.classList.remove("animate-sunrise", "animate-nightfall");
+      void skyTransitionOverlay.offsetWidth;
+      skyTransitionOverlay.classList.add(targetTheme === "light" ? "animate-sunrise" : "animate-nightfall");
+
+      skyAnimTimeout = setTimeout(() => {
+        skyTransitionOverlay.classList.remove("animate-sunrise", "animate-nightfall");
+      }, 1100);
+    }
+
+    function applyTheme(theme, withAnimation = false) {
+      const normalized = theme === "light" ? "light" : "retrowave";
+      if (withAnimation) {
+        playSkyTransition(normalized);
+      }
+      document.documentElement.setAttribute("data-theme", normalized);
+      try {
+        localStorage.setItem("choochootube_theme", normalized);
+      } catch {
+        // Игнорируем ограничения в песочнице
+      }
+    }
+
+    try {
+      const savedTheme = localStorage.getItem("choochootube_theme");
+      if (savedTheme) applyTheme(savedTheme, false);
+    } catch {
+      // Используем тему по умолчанию
+    }
+
+    themeToggleBtn.addEventListener("click", () => {
+      const current = document.documentElement.getAttribute("data-theme");
+      applyTheme(current === "light" ? "retrowave" : "light", true);
+    });
+
+    // ============================================================
+    // 5. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ И ПУТИ FIRESTORE
+    // ============================================================
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let result = "";
+      for (let i = 0; i < 6; i++) {
+        result += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return result;
+    }
+
+    function sanitizeRoomCode(raw) {
+      return String(raw || "")
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "");
+    }
+
+    function getRoomCodeFromUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const fromQuery = sanitizeRoomCode(params.get("room"));
+        if (fromQuery.length >= 4) return fromQuery;
+
+        const hashMatch = window.location.hash.match(/room=([A-Za-z0-9]+)/i);
+        if (hashMatch) {
+          const fromHash = sanitizeRoomCode(hashMatch[1]);
+          if (fromHash.length >= 4) return fromHash;
+        }
+      } catch {
+        // Игнорируем ошибки чтения URL
+      }
+      return null;
+    }
+
+    function updateUrlWithRoom(code) {
+      try {
+        const url = new URL(window.location.href);
+        if (code) {
+          url.searchParams.set("room", code);
+        } else {
+          url.searchParams.delete("room");
+        }
+        window.history.replaceState({}, "", url.toString());
+      } catch {
+        try {
+          window.location.hash = code ? `room=${code}` : "";
+        } catch {
+          // Игнорируем в изолированных песочницах
+        }
+      }
+    }
+
+    function getRoomShareUrl(code) {
+      try {
+        if (window.location.protocol.startsWith("http")) {
+          const url = new URL(window.location.href);
+          url.searchParams.set("room", code);
+          url.hash = "";
+          return url.toString();
+        }
+      } catch {
+        // Запасной вариант ниже
+      }
+      return `${window.location.origin}${window.location.pathname}?room=${code}`;
+    }
+
+    function copyTextToClipboard(text) {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(textarea);
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+
+    function flashButtonLabel(labelEl, tempText, defaultText) {
+      if (!labelEl) return;
+      labelEl.textContent = tempText;
+      setTimeout(() => {
+        labelEl.textContent = defaultText;
+      }, 1800);
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function formatClockTime(ts) {
+      const d = ts ? new Date(ts) : new Date();
+      return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function getActiveNickname() {
+      const typed = nicknameInput.value.trim();
+      if (typed) {
+        userNickname = typed.slice(0, 24);
+      }
+      return userNickname;
+    }
+
+    function roomDocRef(roomId) {
+      return doc(db, "artifacts", appId, "public", "data", "rooms", roomId);
+    }
+
+    function chatColRef(roomId) {
+      return collection(db, "artifacts", appId, "public", "data", `room_${roomId}_chat`);
+    }
+
+    function queueColRef(roomId) {
+      return collection(db, "artifacts", appId, "public", "data", `room_${roomId}_queue`);
+    }
+
+    function queueItemDocRef(roomId, itemId) {
+      return doc(db, "artifacts", appId, "public", "data", `room_${roomId}_queue`, itemId);
+    }
+
+    function membersColRef(roomId) {
+      return collection(db, "artifacts", appId, "public", "data", `room_${roomId}_members`);
+    }
+
+    function memberDocRef(roomId, uid) {
+      return doc(db, "artifacts", appId, "public", "data", `room_${roomId}_members`, uid);
+    }
+
+    // ============================================================
+    // 6. ПАРСЕР ССЫЛОК (YOUTUBE, MP4/HLS, VIMEO, RUTUBE, VK, TWITCH)
+    // ============================================================
+    function parseVideoUrl(rawInput) {
+      let normalized = String(rawInput || "").trim();
+      if (!normalized) return null;
+      if (!/^https?:\/\//i.test(normalized)) {
+        normalized = "https://" + normalized;
+      }
+
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(normalized);
+      } catch {
+        return null;
+      }
+
+      const host = parsedUrl.hostname.replace(/^www\./i, "").toLowerCase();
+      const path = parsedUrl.pathname;
+
+      // 1. YouTube
+      let ytId = null;
+      if (host === "youtu.be") {
+        ytId = path.split("/").filter(Boolean)[0] || null;
+      } else if (host.endsWith("youtube.com")) {
+        if (path === "/watch") {
+          ytId = parsedUrl.searchParams.get("v");
+        } else if (path.startsWith("/shorts/") || path.startsWith("/embed/") || path.startsWith("/live/")) {
+          ytId = path.split("/")[2] || null;
+        }
+      }
+      if (ytId) {
+        const cleanId = ytId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 16);
+        return {
+          type: "youtube",
+          key: `yt:${cleanId}`,
+          videoId: cleanId,
+          label: `YouTube (${cleanId})`,
+          badge: "YOUTUBE",
+          rawUrl: normalized
+        };
+      }
+
+      // 2. Прямые видеофайлы и HLS-потоки
+      if (/\.(mp4|webm|ogg|mov|m3u8)(\?|#|$)/i.test(normalized)) {
+        const isHls = /\.m3u8(\?|#|$)/i.test(normalized);
+        return {
+          type: "html5",
+          key: `html5:${normalized}`,
+          streamUrl: normalized,
+          isHls,
+          label: isHls ? "HLS поток (.m3u8)" : "Видеофайл",
+          badge: isHls ? "HLS" : "MP4",
+          rawUrl: normalized
+        };
+      }
+
+      // 3. Vimeo
+      if (host === "vimeo.com" || host === "player.vimeo.com") {
+        const match = path.match(/\/(?:video\/)?(\d+)/);
+        if (match) {
+          const vimeoId = match[1];
+          return {
+            type: "iframe",
+            key: `iframe:vimeo:${vimeoId}`,
+            embedUrl: `https://player.vimeo.com/video/${vimeoId}?autoplay=1`,
+            label: `Vimeo (${vimeoId})`,
+            badge: "VIMEO",
+            rawUrl: normalized
+          };
+        }
+      }
+
+      // 4. RuTube
+      if (host.endsWith("rutube.ru")) {
+        const match = path.match(/\/(?:video|play\/embed)\/([a-zA-Z0-9]+)/);
+        if (match) {
+          const rtId = match[1];
+          return {
+            type: "iframe",
+            key: `iframe:rutube:${rtId}`,
+            embedUrl: `https://rutube.ru/play/embed/${rtId}`,
+            label: `RuTube (${rtId.slice(0, 8)})`,
+            badge: "RUTUBE",
+            rawUrl: normalized
+          };
+        }
+      }
+
+      // 5. VK Видео
+      if (host.endsWith("vk.com") || host.endsWith("vkvideo.ru")) {
+        if (path.includes("video_ext.php")) {
+          return {
+            type: "iframe",
+            key: `iframe:vk:${normalized}`,
+            embedUrl: normalized,
+            label: "VK Видео",
+            badge: "VK",
+            rawUrl: normalized
+          };
+        }
+        const vkMatch = normalized.match(/video(-?\d+)_(\d+)/);
+        if (vkMatch) {
+          const oid = vkMatch[1];
+          const id = vkMatch[2];
+          return {
+            type: "iframe",
+            key: `iframe:vk:${oid}_${id}`,
+            embedUrl: `https://vk.com/video_ext.php?oid=${oid}&id=${id}&hd=2&autoplay=1`,
+            label: `VK Видео (${oid}_${id})`,
+            badge: "VK",
+            rawUrl: normalized
+          };
+        }
+      }
+
+      // 6. Twitch
+      if (host.endsWith("twitch.tv")) {
+        const parentHost = window.location.hostname || "localhost";
+        const vodMatch = path.match(/\/videos\/(\d+)/);
+        if (vodMatch) {
+          return {
+            type: "iframe",
+            key: `iframe:twitch:vod:${vodMatch[1]}`,
+            embedUrl: `https://player.twitch.tv/?video=${vodMatch[1]}&parent=${parentHost}&autoplay=true`,
+            label: `Twitch VOD (${vodMatch[1]})`,
+            badge: "TWITCH",
+            rawUrl: normalized
+          };
+        }
+        const channel = path.split("/").filter(Boolean)[0];
+        if (channel) {
+          return {
+            type: "iframe",
+            key: `iframe:twitch:${channel}`,
+            embedUrl: `https://player.twitch.tv/?channel=${channel}&parent=${parentHost}&autoplay=true`,
+            label: `Twitch (${channel})`,
+            badge: "TWITCH",
+            rawUrl: normalized
+          };
+        }
+      }
+
+      // 7. Любая другая embed-ссылка
+      return {
+        type: "iframe",
+        key: `iframe:custom:${normalized}`,
+        embedUrl: normalized,
+        label: host,
+        badge: "IFRAME",
+        rawUrl: normalized
+      };
+    }
+
+    // ============================================================
+    // 7. УПРАВЛЕНИЕ ПЛЕЕРАМИ (YOUTUBE, HTML5/HLS, IFRAME)
+    // ============================================================
+    function hideAllPlayerLayers() {
+      emptyPlayerState.classList.add("hidden");
+      ytPlayerLayer.classList.add("hidden");
+      html5PlayerLayer.classList.add("hidden");
+      genericIframeLayer.classList.add("hidden");
+      unmuteFloatingBtn.classList.add("hidden");
+      ytErrorOverlay.classList.add("hidden");
+    }
+
+    function destroyCurrentPlayers() {
+      if (ytSeekPollInterval) {
+        clearInterval(ytSeekPollInterval);
+        ytSeekPollInterval = null;
+      }
+      if (ytPlayer) {
+        try {
+          ytPlayer.destroy();
+        } catch {
+          // Игнорируем
+        }
+        ytPlayer = null;
+      }
+      ytPlayerReady = false;
+      ytPlayerMount.innerHTML = "";
+
+      if (hlsInstance) {
+        try {
+          hlsInstance.destroy();
+        } catch {
+          // Игнорируем
+        }
+        hlsInstance = null;
+      }
+      try {
+        html5Video.pause();
+        html5Video.removeAttribute("src");
+        html5Video.load();
+      } catch {
+        // Игнорируем
+      }
+
+      genericIframe.src = "about:blank";
+      activeMediaKey = null;
+      activeMediaType = null;
+    }
+
+    function loadYouTubeApi() {
+      if (ytApiLoaded && window.YT && window.YT.Player) {
+        return Promise.resolve();
+      }
+      if (ytApiReadyPromise) {
+        return ytApiReadyPromise;
+      }
+      ytApiReadyPromise = new Promise((resolve) => {
+        if (window.YT && window.YT.Player) {
+          ytApiLoaded = true;
+          resolve();
+          return;
+        }
+        const prevCallback = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = () => {
+          ytApiLoaded = true;
+          if (typeof prevCallback === "function") prevCallback();
+          resolve();
+        };
+        const tag = document.createElement("script");
+        tag.src = "https://www.youtube.com/iframe_api";
+        document.head.appendChild(tag);
+      });
+      return ytApiReadyPromise;
+    }
+
+    async function mountYouTubePlayer(videoId, targetTime = 0, shouldPlay = true) {
+      destroyCurrentPlayers();
+      hideAllPlayerLayers();
+      ytPlayerLayer.classList.remove("hidden");
+      activeMediaType = "youtube";
+      activeMediaKey = `yt:${videoId}`;
+
+      await loadYouTubeApi();
+
+      const innerDiv = document.createElement("div");
+      innerDiv.id = "ytPlayerInner";
+      innerDiv.className = "w-full h-full";
+      ytPlayerMount.appendChild(innerDiv);
+
+      const playerVars = {
+        autoplay: shouldPlay ? 1 : 0,
+        controls: 1,
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        enablejsapi: 1,
+        start: Math.max(0, Math.floor(targetTime))
+      };
+
+      if (window.location.origin && window.location.origin.startsWith("http")) {
+        playerVars.origin = window.location.origin;
+      }
+
+      suppressOutgoingUntil = Date.now() + 2000;
+
+      ytPlayer = new window.YT.Player("ytPlayerInner", {
+        width: "100%",
+        height: "100%",
+        videoId,
+        host: ytUseNoCookie ? "https://www.youtube-nocookie.com" : "https://www.youtube.com",
+        playerVars,
+        events: {
+          onReady: (event) => {
+            ytPlayerReady = true;
+            try {
+              const iframeEl = event.target.getIframe();
+              if (iframeEl) {
+                iframeEl.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+              }
+            } catch {
+              // Игнорируем
+            }
+
+            suppressOutgoingUntil = Date.now() + 1800;
+            if (targetTime > 0.5) {
+              event.target.seekTo(targetTime, true);
+            }
+            if (shouldPlay) {
+              event.target.playVideo();
+              setTimeout(() => {
+                if (ytPlayer && ytPlayerReady && ytPlayer.getPlayerState() !== 1) {
+                  ytPlayer.mute();
+                  ytPlayer.playVideo();
+                  unmuteFloatingBtn.classList.remove("hidden");
+                }
+              }, 700);
+            } else {
+              event.target.pauseVideo();
+            }
+
+            lastKnownYtTime = targetTime;
+            ytSeekPollInterval = setInterval(() => {
+              if (!ytPlayer || !ytPlayerReady || Date.now() < suppressOutgoingUntil) return;
+              try {
+                const nowT = ytPlayer.getCurrentTime();
+                const state = ytPlayer.getPlayerState();
+                const expectedAdvance = state === 1 ? 0.65 * (ytPlayer.getPlaybackRate() || 1) : 0;
+                const diff = Math.abs(nowT - (lastKnownYtTime + expectedAdvance));
+                if (diff > 2.0) {
+                  broadcastPlaybackState({
+                    isPlaying: state === 1,
+                    currentTime: nowT,
+                    playbackRate: ytPlayer.getPlaybackRate() || 1
+                  });
+                }
+                lastKnownYtTime = nowT;
+              } catch {
+                // Игнорируем
+              }
+            }, 650);
+          },
+          onStateChange: (event) => {
+            ytErrorOverlay.classList.add("hidden");
+            if (Date.now() < suppressOutgoingUntil || !ytPlayerReady) return;
+            const state = event.data;
+            const curTime = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
+            const rate = ytPlayer.getPlaybackRate ? ytPlayer.getPlaybackRate() : 1;
+            lastKnownYtTime = curTime;
+
+            if (state === window.YT.PlayerState.PLAYING) {
+              broadcastPlaybackState({ isPlaying: true, currentTime: curTime, playbackRate: rate });
+            } else if (state === window.YT.PlayerState.PAUSED) {
+              broadcastPlaybackState({ isPlaying: false, currentTime: curTime, playbackRate: rate });
+            } else if (state === window.YT.PlayerState.ENDED) {
+              playNextFromQueue();
+            }
+          },
+          onError: (event) => {
+            const code = event?.data;
+            if (!ytUseNoCookie && (code === 153 || code === 150 || code === 101)) {
+              ytUseNoCookie = true;
+              mountYouTubePlayer(videoId, targetTime, shouldPlay);
+              return;
+            }
+            ytErrorOverlay.classList.remove("hidden");
+            unmuteFloatingBtn.classList.add("hidden");
+          }
+        }
+      });
+    }
+
+    function mountHtml5Player(streamUrl, isHls, targetTime = 0, shouldPlay = true) {
+      destroyCurrentPlayers();
+      hideAllPlayerLayers();
+      html5PlayerLayer.classList.remove("hidden");
+      activeMediaType = "html5";
+      activeMediaKey = `html5:${streamUrl}`;
+
+      suppressOutgoingUntil = Date.now() + 1800;
+
+      if (isHls && window.Hls && window.Hls.isSupported()) {
+        hlsInstance = new window.Hls();
+        hlsInstance.loadSource(streamUrl);
+        hlsInstance.attachMedia(html5Video);
+      } else {
+        html5Video.src = streamUrl;
+      }
+
+      const onLoadedMeta = () => {
+        html5Video.removeEventListener("loadedmetadata", onLoadedMeta);
+        suppressOutgoingUntil = Date.now() + 1500;
+        if (targetTime > 0.5 && isFinite(targetTime)) {
+          html5Video.currentTime = targetTime;
+        }
+        if (shouldPlay) {
+          html5Video.play().catch(() => {
+            html5Video.muted = true;
+            html5Video.play().catch(() => {});
+            unmuteFloatingBtn.classList.remove("hidden");
+          });
+        } else {
+          html5Video.pause();
+        }
+      };
+      html5Video.addEventListener("loadedmetadata", onLoadedMeta);
+    }
+
+    function mountGenericIframe(embedUrl) {
+      destroyCurrentPlayers();
+      hideAllPlayerLayers();
+      genericIframeLayer.classList.remove("hidden");
+      activeMediaType = "iframe";
+      activeMediaKey = `iframe:${embedUrl}`;
+      genericIframe.src = embedUrl;
+    }
+
+    html5Video.addEventListener("play", () => {
+      if (activeMediaType !== "html5" || Date.now() < suppressOutgoingUntil) return;
+      broadcastPlaybackState({
+        isPlaying: true,
+        currentTime: html5Video.currentTime,
+        playbackRate: html5Video.playbackRate || 1
+      });
+    });
+
+    html5Video.addEventListener("pause", () => {
+      if (activeMediaType !== "html5" || Date.now() < suppressOutgoingUntil || html5Video.ended) return;
+      broadcastPlaybackState({
+        isPlaying: false,
+        currentTime: html5Video.currentTime,
+        playbackRate: html5Video.playbackRate || 1
+      });
+    });
+
+    html5Video.addEventListener("seeked", () => {
+      if (activeMediaType !== "html5" || Date.now() < suppressOutgoingUntil) return;
+      broadcastPlaybackState({
+        isPlaying: !html5Video.paused,
+        currentTime: html5Video.currentTime,
+        playbackRate: html5Video.playbackRate || 1
+      });
+    });
+
+    html5Video.addEventListener("ratechange", () => {
+      if (activeMediaType !== "html5" || Date.now() < suppressOutgoingUntil) return;
+      broadcastPlaybackState({
+        isPlaying: !html5Video.paused,
+        currentTime: html5Video.currentTime,
+        playbackRate: html5Video.playbackRate || 1
+      });
+    });
+
+    html5Video.addEventListener("ended", () => {
+      if (activeMediaType !== "html5" || Date.now() < suppressOutgoingUntil) return;
+      playNextFromQueue();
+    });
+
+    unmuteFloatingBtn.addEventListener("click", () => {
+      if (activeMediaType === "youtube" && ytPlayer && ytPlayerReady) {
+        ytPlayer.unMute();
+        ytPlayer.setVolume(100);
+      } else if (activeMediaType === "html5") {
+        html5Video.muted = false;
+      }
+      unmuteFloatingBtn.classList.add("hidden");
+    });
+
+    retryYtLoadBtn.addEventListener("click", () => {
+      if (lastRemoteState && lastRemoteState.videoUrl) {
+        const parsed = parseVideoUrl(lastRemoteState.videoUrl);
+        if (parsed && parsed.type === "youtube") {
+          ytUseNoCookie = !ytUseNoCookie;
+          mountYouTubePlayer(parsed.videoId, lastRemoteState.currentTime || 0, Boolean(lastRemoteState.isPlaying));
+        }
+      }
+    });
+
+    // ============================================================
+    // 8. АВТОМАТИЧЕСКАЯ СИНХРОНИЗАЦИЯ КОМНАТЫ
+    // ============================================================
+    function computeExpectedTime(state) {
+      if (!state) return 0;
+      const base = Number(state.currentTime) || 0;
+      if (!state.isPlaying || !state.updatedAt) return base;
+      const elapsedSec = Math.max(0, (Date.now() - Number(state.updatedAt)) / 1000);
+      const rate = Number(state.playbackRate) || 1;
+      return base + elapsedSec * rate;
+    }
+
+    async function broadcastPlaybackState(partial) {
+      if (!activeRoomId || !currentUser) return;
+      try {
+        await updateDoc(roomDocRef(activeRoomId), {
+          ...partial,
+          updatedAt: Date.now(),
+          updatedBy: getActiveNickname()
+        });
+      } catch (err) {
+        console.error("Ошибка синхронизации состояния:", err);
+      }
+    }
+
+    function applyRemoteRoomState(data) {
+      if (!data) return;
+      lastRemoteState = data;
+
+      if (data.updatedBy) {
+        lastUpdaterText.textContent = `Обновил: ${data.updatedBy}`;
+      }
+
+      if (!data.videoUrl) {
+        destroyCurrentPlayers();
+        hideAllPlayerLayers();
+        emptyPlayerState.classList.remove("hidden");
+        return;
+      }
+
+      const parsed = parseVideoUrl(data.videoUrl);
+      if (!parsed) return;
+
+      const targetTime = computeExpectedTime(data);
+      const shouldPlay = Boolean(data.isPlaying);
+
+      if (parsed.key !== activeMediaKey) {
+        if (parsed.type === "youtube") {
+          mountYouTubePlayer(parsed.videoId, targetTime, shouldPlay);
+        } else if (parsed.type === "html5") {
+          mountHtml5Player(parsed.streamUrl, parsed.isHls, targetTime, shouldPlay);
+        } else {
+          mountGenericIframe(parsed.embedUrl);
+        }
+        return;
+      }
+
+      if (parsed.type === "youtube" && ytPlayer && ytPlayerReady) {
+        suppressOutgoingUntil = Date.now() + 1300;
+        const localTime = ytPlayer.getCurrentTime();
+        const localState = ytPlayer.getPlayerState();
+        const drift = Math.abs(localTime - targetTime);
+
+        if (drift > 1.6) {
+          ytPlayer.seekTo(targetTime, true);
+          lastKnownYtTime = targetTime;
+        }
+        if (data.playbackRate && ytPlayer.getPlaybackRate() !== data.playbackRate) {
+          ytPlayer.setPlaybackRate(data.playbackRate);
+        }
+        if (shouldPlay && localState !== 1 && localState !== 3) {
+          ytPlayer.playVideo();
+        } else if (!shouldPlay && localState === 1) {
+          ytPlayer.pauseVideo();
+        }
+      } else if (parsed.type === "html5") {
+        suppressOutgoingUntil = Date.now() + 1300;
+        const drift = Math.abs(html5Video.currentTime - targetTime);
+        if (drift > 1.6 && isFinite(targetTime)) {
+          html5Video.currentTime = targetTime;
+        }
+        if (data.playbackRate && html5Video.playbackRate !== data.playbackRate) {
+          html5Video.playbackRate = data.playbackRate;
+        }
+        if (shouldPlay && html5Video.paused) {
+          html5Video.play().catch(() => {
+            html5Video.muted = true;
+            html5Video.play().catch(() => {});
+            unmuteFloatingBtn.classList.remove("hidden");
+          });
+        } else if (!shouldPlay && !html5Video.paused) {
+          html5Video.pause();
+        }
+      }
+    }
+
+    function startSyncIntervals() {
+      stopSyncIntervals();
+
+      heartbeatInterval = setInterval(async () => {
+        if (!activeRoomId || !currentUser) return;
+        try {
+          await setDoc(
+            memberDocRef(activeRoomId, currentUser.uid),
+            {
+              uid: currentUser.uid,
+              name: getActiveNickname(),
+              lastSeen: Date.now()
+            },
+            { merge: true }
+          );
+        } catch {
+          // Игнорируем
+        }
+      }, 10000);
+
+      driftCheckInterval = setInterval(() => {
+        if (!lastRemoteState || !lastRemoteState.videoUrl || Date.now() < suppressOutgoingUntil) return;
+        const expected = computeExpectedTime(lastRemoteState);
+
+        if (activeMediaType === "youtube" && ytPlayer && ytPlayerReady) {
+          try {
+            const drift = Math.abs(ytPlayer.getCurrentTime() - expected);
+            if (drift > 1.9) {
+              suppressOutgoingUntil = Date.now() + 1200;
+              ytPlayer.seekTo(expected, true);
+              lastKnownYtTime = expected;
+            }
+          } catch {
+            // Игнорируем
+          }
+        } else if (activeMediaType === "html5" && !html5Video.seeking) {
+          const drift = Math.abs(html5Video.currentTime - expected);
+          if (drift > 1.9 && isFinite(expected)) {
+            suppressOutgoingUntil = Date.now() + 1200;
+            html5Video.currentTime = expected;
+          }
+        }
+      }, 2500);
+    }
+
+    function stopSyncIntervals() {
+      if (heartbeatInterval) {
+        clearInterval(heartbeatInterval);
+        heartbeatInterval = null;
+      }
+      if (driftCheckInterval) {
+        clearInterval(driftCheckInterval);
+        driftCheckInterval = null;
+      }
+    }
+
+    // ============================================================
+    // 9. ЗАГРУЗКА ВИДЕО И ОЧЕРЕДЬ
+    // ============================================================
+    async function loadVideoInRoom(rawUrl) {
+      if (!activeRoomId || !currentUser) return;
+      const parsed = parseVideoUrl(rawUrl);
+      if (!parsed) return;
+
+      const nick = getActiveNickname();
+      suppressOutgoingUntil = Date.now() + 2000;
+
+      await updateDoc(roomDocRef(activeRoomId), {
+        videoUrl: parsed.rawUrl,
+        isPlaying: true,
+        currentTime: 0,
+        playbackRate: 1,
+        updatedAt: Date.now(),
+        updatedBy: nick
+      });
+
+      await sendSystemChatMessage(`${nick} загрузил(а) новое видео: ${parsed.label}`);
+    }
+
+    async function addVideoToQueue(rawUrl) {
+      if (!activeRoomId || !currentUser) return;
+      const parsed = parseVideoUrl(rawUrl);
+      if (!parsed) return;
+
+      const nick = getActiveNickname();
+      await addDoc(queueColRef(activeRoomId), {
+        url: parsed.rawUrl,
+        label: parsed.label,
+        badge: parsed.badge,
+        addedBy: nick,
+        addedAt: Date.now()
+      });
+
+      await sendSystemChatMessage(`${nick} добавил(а) в очередь: ${parsed.label}`);
+    }
+
+    async function playNextFromQueue() {
+      if (!activeRoomId || currentQueueItems.length === 0) return;
+      const nextItem = currentQueueItems[0];
+      try {
+        await deleteDoc(queueItemDocRef(activeRoomId, nextItem.id));
+        await loadVideoInRoom(nextItem.url);
+      } catch (err) {
+        console.error("Ошибка переключения следующего видео:", err);
+      }
+    }
+
+    // ============================================================
+    // 10. ЧАТ, ОЧЕРЕДЬ И УЧАСТНИКИ
+    // ============================================================
+    async function sendUserChatMessage(rawText) {
+      const text = String(rawText || "").trim();
+      if (!text || !activeRoomId || !currentUser) return;
+      await addDoc(chatColRef(activeRoomId), {
+        type: "user",
+        uid: currentUser.uid,
+        author: getActiveNickname(),
+        text: text.slice(0, 300),
+        createdAt: Date.now()
+      });
+    }
+
+    async function sendSystemChatMessage(text) {
+      if (!activeRoomId) return;
+      try {
+        await addDoc(chatColRef(activeRoomId), {
+          type: "system",
+          text,
+          createdAt: Date.now()
+        });
+      } catch {
+        // Игнорируем
+      }
+    }
+
+    function renderChatMessages(messages) {
+      chatMessagesList.innerHTML = "";
+      messages.forEach((msg) => {
+        const item = document.createElement("div");
+        const timeStr = formatClockTime(msg.createdAt);
+
+        if (msg.type === "system") {
+          item.className = "px-3 py-2 rounded-xl bg-[var(--chat-system-bg)] border border-[var(--border-subtle)] text-xs text-[var(--accent)] flex items-start gap-2";
+          item.innerHTML = `
+            <span class="shrink-0">⚡</span>
+            <span class="leading-relaxed">${escapeHtml(msg.text)} <span class="opacity-65 text-[10px] ml-1">${timeStr}</span></span>
+          `;
+        } else {
+          const isOwn = currentUser && msg.uid === currentUser.uid;
+          item.className = `px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] ${
+            isOwn ? "bg-[var(--chat-own-bg)]" : "bg-[var(--chat-msg-bg)]"
+          }`;
+          item.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-xs font-bold ${isOwn ? "text-[var(--accent)]" : "text-[var(--text-primary)]"}">${escapeHtml(msg.author || "Зритель")}</span>
+              <span class="text-[10px] text-[var(--text-secondary)]">${timeStr}</span>
+            </div>
+            <p class="text-sm text-[var(--text-primary)] break-words leading-snug">${escapeHtml(msg.text)}</p>
+          `;
+        }
+        chatMessagesList.appendChild(item);
+      });
+      chatMessagesList.scrollTop = chatMessagesList.scrollHeight;
+    }
+
+    function renderQueueList(items) {
+      currentQueueItems = items;
+      queueCountBadge.textContent = String(items.length);
+      queueList.innerHTML = "";
+
+      if (items.length === 0) {
+        queueList.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-center p-6 text-[var(--text-secondary)]">
+            <span class="text-2xl mb-2">📜</span>
+            <p class="text-sm">Очередь пуста</p>
+            <p class="text-xs mt-1 opacity-75">Добавляйте ссылки кнопкой «+ В очередь»</p>
+          </div>
+        `;
+        return;
+      }
+
+      items.forEach((item, index) => {
+        const card = document.createElement("div");
+        card.className = "p-3 rounded-xl bg-[var(--chat-msg-bg)] border border-[var(--border-subtle)] flex items-center justify-between gap-2.5";
+        card.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 mb-1">
+              <span class="text-xs font-bold text-[var(--accent)]">#${index + 1}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--accent-soft)] text-[var(--accent)]">${escapeHtml(item.badge || "VIDEO")}</span>
+            </div>
+            <p class="text-sm font-medium text-[var(--text-primary)] truncate">${escapeHtml(item.label || item.url)}</p>
+            <p class="text-[11px] text-[var(--text-secondary)] truncate">Добавил: ${escapeHtml(item.addedBy || "Зритель")}</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-action="play" class="btn-primary px-2.5 py-1.5 rounded-lg text-xs cursor-pointer">▶</button>
+            <button type="button" data-action="remove" class="btn-danger px-2.5 py-1.5 rounded-lg text-xs cursor-pointer">✕</button>
+          </div>
+        `;
+
+        card.querySelector('[data-action="play"]').addEventListener("click", async () => {
+          if (!activeRoomId) return;
+          await deleteDoc(queueItemDocRef(activeRoomId, item.id));
+          await loadVideoInRoom(item.url);
+        });
+
+        card.querySelector('[data-action="remove"]').addEventListener("click", async () => {
+          if (!activeRoomId) return;
+          await deleteDoc(queueItemDocRef(activeRoomId, item.id));
+        });
+
+        queueList.appendChild(card);
+      });
+    }
+
+    function renderMembersList(members) {
+      const now = Date.now();
+      const online = members.filter((m) => !m.lastSeen || now - Number(m.lastSeen) < 40000);
+      peopleCountBadge.textContent = String(Math.max(1, online.length));
+      peopleList.innerHTML = "";
+
+      online.forEach((member) => {
+        const isMe = currentUser && member.uid === currentUser.uid;
+        const row = document.createElement("div");
+        row.className = "p-3 rounded-xl bg-[var(--chat-msg-bg)] border border-[var(--border-subtle)] flex items-center justify-between gap-2";
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+            <span class="text-sm font-semibold text-[var(--text-primary)] truncate">${escapeHtml(member.name || "Зритель")}</span>
+          </div>
+          ${isMe ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[var(--accent-soft)] text-[var(--accent)] shrink-0">ВЫ</span>' : ""}
+        `;
+        peopleList.appendChild(row);
+      });
+    }
+
+    // ============================================================
+    // 11. ВХОД В КОМНАТУ И ВЫХОД
+    // ============================================================
+    function cleanupRoomListeners() {
+      if (roomUnsubscribe) {
+        roomUnsubscribe();
+        roomUnsubscribe = null;
+      }
+      if (chatUnsubscribe) {
+        chatUnsubscribe();
+        chatUnsubscribe = null;
+      }
+      if (queueUnsubscribe) {
+        queueUnsubscribe();
+        queueUnsubscribe = null;
+      }
+      if (membersUnsubscribe) {
+        membersUnsubscribe();
+        membersUnsubscribe = null;
+      }
+      stopSyncIntervals();
+    }
+
+    async function enterRoom(roomId, isNewRoom) {
+      cleanupRoomListeners();
+      destroyCurrentPlayers();
+      hideAllPlayerLayers();
+      emptyPlayerState.classList.remove("hidden");
+
+      const nick = getActiveNickname();
+      activeRoomId = roomId;
+
+      if (isNewRoom) {
+        await setDoc(roomDocRef(roomId), {
+          roomId,
+          createdBy: currentUser.uid,
+          createdAt: Date.now(),
+          videoUrl: "",
+          isPlaying: false,
+          currentTime: 0,
+          playbackRate: 1,
+          updatedAt: Date.now(),
+          updatedBy: nick
+        });
+      }
+
+      await setDoc(memberDocRef(roomId, currentUser.uid), {
+        uid: currentUser.uid,
+        name: nick,
+        lastSeen: Date.now()
+      });
+
+      headerRoomCode.textContent = roomId;
+      lobbyView.classList.add("hidden");
+      roomView.classList.remove("hidden");
+      roomHeaderControls.classList.remove("hidden");
+      roomHeaderControls.classList.add("flex");
+      updateUrlWithRoom(roomId);
+
+      roomUnsubscribe = onSnapshot(
+        roomDocRef(roomId),
+        (snap) => {
+          if (!snap.exists()) return;
+          applyRemoteRoomState(snap.data());
+        },
+        (err) => console.error("Ошибка подписки на комнату:", err)
+      );
+
+      chatUnsubscribe = onSnapshot(
+        chatColRef(roomId),
+        (snap) => {
+          const msgs = [];
+          snap.forEach((docSnap) => msgs.push({ id: docSnap.id, ...docSnap.data() }));
+          msgs.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+          renderChatMessages(msgs.slice(-150));
+        },
+        (err) => console.error("Ошибка подписки на чат:", err)
+      );
+
+      queueUnsubscribe = onSnapshot(
+        queueColRef(roomId),
+        (snap) => {
+          const items = [];
+          snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() }));
+          items.sort((a, b) => (Number(a.addedAt) || 0) - (Number(b.addedAt) || 0));
+          renderQueueList(items);
+        },
+        (err) => console.error("Ошибка подписки на очередь:", err)
+      );
+
+      membersUnsubscribe = onSnapshot(
+        membersColRef(roomId),
+        (snap) => {
+          const members = [];
+          snap.forEach((docSnap) => members.push({ id: docSnap.id, ...docSnap.data() }));
+          members.sort((a, b) => (Number(a.lastSeen) || 0) - (Number(b.lastSeen) || 0));
+          renderMembersList(members);
+        },
+        (err) => console.error("Ошибка подписки на участников:", err)
+      );
+
+      startSyncIntervals();
+
+      if (isNewRoom) {
+        await sendSystemChatMessage(`Комната ${roomId} создана пользователем ${nick}`);
+      } else {
+        await sendSystemChatMessage(`${nick} присоединился(ась) к комнате`);
+      }
+    }
+
+    async function leaveRoom() {
+      const prevRoomId = activeRoomId;
+      const nick = getActiveNickname();
+
+      if (isPseudoFullscreen) {
+        exitPseudoFullscreen();
+      }
+
+      cleanupRoomListeners();
+      destroyCurrentPlayers();
+      hideAllPlayerLayers();
+      emptyPlayerState.classList.remove("hidden");
+
+      activeRoomId = null;
+      lastRemoteState = null;
+      currentQueueItems = [];
+      chatMessagesList.innerHTML = "";
+      queueList.innerHTML = "";
+      peopleList.innerHTML = "";
+      lastUpdaterText.textContent = "";
+
+      roomHeaderControls.classList.add("hidden");
+      roomHeaderControls.classList.remove("flex");
+      roomView.classList.add("hidden");
+      lobbyView.classList.remove("hidden");
+      lobbyStatusText.textContent = "Создайте комнату или введите код друга.";
+      updateUrlWithRoom(null);
+
+      if (prevRoomId && currentUser) {
+        try {
+          await deleteDoc(memberDocRef(prevRoomId, currentUser.uid));
+          await addDoc(chatColRef(prevRoomId), {
+            type: "system",
+            text: `${nick} покинул(а) комнату`,
+            createdAt: Date.now()
+          });
+        } catch {
+          // Игнорируем ошибки при выходе
+        }
+      }
+    }
+
+    // ============================================================
+    // 12. ПОЛНОЭКРАННЫЙ РЕЖИМ (НА ВЕСЬ МОНИТОР + FALLBACK В ОКНЕ)
+    // ============================================================
+    function getNativeFullscreenElement() {
+      return (
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.mozFullScreenElement ||
+        document.msFullscreenElement ||
+        null
+      );
+    }
+
+    function syncFullscreenButtonState() {
+      const isFs = Boolean(getNativeFullscreenElement() || isPseudoFullscreen);
+      fullscreenBtnLabel.textContent = isFs ? "Свернуть" : "На весь экран";
+    }
+
+    function revealPseudoFsButtonTemporarily() {
+      if (!isPseudoFullscreen) return;
+      if (pseudoFsHideTimer) {
+        clearTimeout(pseudoFsHideTimer);
+        pseudoFsHideTimer = null;
+      }
+
+      exitPseudoFsBtn.classList.remove("hidden");
+      requestAnimationFrame(() => {
+        if (!isPseudoFullscreen) return;
+        exitPseudoFsBtn.classList.remove("opacity-0", "pointer-events-none");
+        exitPseudoFsBtn.classList.add("opacity-100");
+      });
+
+      pseudoFsHideTimer = setTimeout(() => {
+        exitPseudoFsBtn.classList.remove("opacity-100");
+        exitPseudoFsBtn.classList.add("opacity-0", "pointer-events-none");
+      }, 3000);
+    }
+
+    function enterPseudoFullscreen() {
+      isPseudoFullscreen = true;
+      document.body.classList.add("pseudo-fs-active");
+      playerContainer.classList.add("pseudo-fullscreen");
+      syncFullscreenButtonState();
+      revealPseudoFsButtonTemporarily();
+      try {
+        playerContainer.focus({ preventScroll: true });
+      } catch {
+        // Игнорируем
+      }
+    }
+
+    function exitPseudoFullscreen() {
+      isPseudoFullscreen = false;
+      if (pseudoFsHideTimer) {
+        clearTimeout(pseudoFsHideTimer);
+        pseudoFsHideTimer = null;
+      }
+      document.body.classList.remove("pseudo-fs-active");
+      playerContainer.classList.remove("pseudo-fullscreen");
+      exitPseudoFsBtn.classList.remove("opacity-100");
+      exitPseudoFsBtn.classList.add("hidden", "opacity-0", "pointer-events-none");
+      syncFullscreenButtonState();
+    }
+
+    async function requestMonitorFullscreen(el) {
+      if (!el) return false;
+      try {
+        if (el.requestFullscreen) {
+          try {
+            await el.requestFullscreen({ navigationUI: "hide" });
+          } catch {
+            await el.requestFullscreen();
+          }
+          return true;
+        }
+        if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+          return true;
+        }
+        if (el.mozRequestFullScreen) {
+          el.mozRequestFullScreen();
+          return true;
+        }
+        if (el.msRequestFullscreen) {
+          el.msRequestFullscreen();
+          return true;
+        }
+      } catch {
+        return false;
+      }
+      return false;
+    }
+
+    async function toggleFullscreenMode() {
+      const nativeFsEl = getNativeFullscreenElement();
+
+      if (nativeFsEl) {
+        try {
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+          } else if (document.mozCancelFullScreen) {
+            document.mozCancelFullScreen();
+          } else if (document.msExitFullscreen) {
+            document.msExitFullscreen();
+          }
+        } catch {
+          exitPseudoFullscreen();
+        }
+        return;
+      }
+
+      if (isPseudoFullscreen) {
+        exitPseudoFullscreen();
+        return;
+      }
+
+      // 1. Запрашиваем настоящий системный Fullscreen API на весь физический монитор
+      const openedOnMonitor = await requestMonitorFullscreen(playerContainer);
+      if (openedOnMonitor) {
+        return;
+      }
+
+      // 2. Для мобильного Safari пробуем нативный полноэкранный режим видеоэлемента
+      if (activeMediaType === "html5" && typeof html5Video.webkitEnterFullscreen === "function") {
+        try {
+          html5Video.webkitEnterFullscreen();
+          return;
+        } catch {
+          // Переходим к резервному режиму
+        }
+      }
+
+      // 3. Резервный полнооконный режим поверх всех элементов (если предпросмотр блокирует монитор)
+      enterPseudoFullscreen();
+    }
+
+    fullscreenBtn.addEventListener("click", toggleFullscreenMode);
+    exitPseudoFsBtn.addEventListener("click", exitPseudoFullscreen);
+
+    // Показываем кнопку сворачивания на 3 секунды при движении мыши или касании
+    ["mousemove", "touchstart"].forEach((evtName) => {
+      document.addEventListener(
+        evtName,
+        () => {
+          if (isPseudoFullscreen) {
+            revealPseudoFsButtonTemporarily();
+          }
+        },
+        { passive: true }
+      );
+    });
+
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "Escape" && isPseudoFullscreen) {
+          e.preventDefault();
+          exitPseudoFullscreen();
+        }
+      },
+      true
+    );
+
+    document.addEventListener("fullscreenchange", syncFullscreenButtonState);
+    document.addEventListener("webkitfullscreenchange", syncFullscreenButtonState);
+    document.addEventListener("mozfullscreenchange", syncFullscreenButtonState);
+    document.addEventListener("MSFullscreenChange", syncFullscreenButtonState);
+
+    // ============================================================
+    // 13. ОБРАБОТЧИКИ КНОПОК, ВКЛАДОК И ФОРМ
+    // ============================================================
+    copyCodeBtn.addEventListener("click", () => {
+      if (!activeRoomId) return;
+      if (copyTextToClipboard(activeRoomId)) {
+        flashButtonLabel(copyCodeLabel, "Скопировано!", "Копировать код");
+      }
+    });
+
+    copyLinkBtn.addEventListener("click", () => {
+      if (!activeRoomId) return;
+      const shareUrl = getRoomShareUrl(activeRoomId);
+      if (copyTextToClipboard(shareUrl)) {
+        flashButtonLabel(copyLinkLabel, "Ссылка скопирована!", "Копировать ссылку");
+      }
+    });
+
+    leaveRoomBtn.addEventListener("click", leaveRoom);
+
+    createRoomBtn.addEventListener("click", async () => {
+      if (!currentUser) return;
+      createRoomBtn.disabled = true;
+      try {
+        const newCode = generateRoomCode();
+        await enterRoom(newCode, true);
+      } catch (err) {
+        console.error("Ошибка создания комнаты:", err);
+        lobbyStatusText.textContent = `Ошибка создания комнаты: ${err.code || err.message}`;
+      } finally {
+        createRoomBtn.disabled = false;
+      }
+    });
+
+    joinRoomForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+      const code = sanitizeRoomCode(roomCodeInput.value);
+      if (code.length < 4) {
+        lobbyStatusText.textContent = "Введите корректный код комнаты.";
+        return;
+      }
+
+      try {
+        lobbyStatusText.textContent = `Подключение к комнате ${code}...`;
+        const snap = await getDoc(roomDocRef(code));
+        if (!snap.exists()) {
+          lobbyStatusText.textContent = `Комната ${code} не найдена. Проверьте код или создайте новую.`;
+          return;
+        }
+        await enterRoom(code, false);
+      } catch (err) {
+        console.error("Ошибка входа в комнату:", err);
+        lobbyStatusText.textContent = `Ошибка входа: ${err.code || err.message}`;
+      }
+    });
+
+    videoUrlForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const raw = videoUrlInput.value.trim();
+      if (!raw) return;
+      videoUrlInput.value = "";
+      await loadVideoInRoom(raw);
+    });
+
+    addToQueueBtn.addEventListener("click", async () => {
+      const raw = videoUrlInput.value.trim();
+      if (!raw) return;
+      videoUrlInput.value = "";
+      await addVideoToQueue(raw);
+    });
+
+    chatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = chatInput.value;
+      if (!text.trim()) return;
+      chatInput.value = "";
+      await sendUserChatMessage(text);
+    });
+
+    sidebarTabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-tab");
+        sidebarTabs.forEach((tab) => {
+          const isSelected = tab.getAttribute("data-tab") === target;
+          tab.classList.toggle("border-[var(--accent)]", isSelected);
+          tab.classList.toggle("text-[var(--accent)]", isSelected);
+          tab.classList.toggle("font-bold", isSelected);
+          tab.classList.toggle("border-transparent", !isSelected);
+          tab.classList.toggle("text-[var(--text-secondary)]", !isSelected);
+          tab.classList.toggle("font-semibold", !isSelected);
+        });
+
+        tabPanelChat.classList.toggle("hidden", target !== "chat");
+        tabPanelQueue.classList.toggle("hidden", target !== "queue");
+        tabPanelPeople.classList.toggle("hidden", target !== "people");
+      });
+    });
+
+    // ============================================================
+    // 14. ИНИЦИАЛИЗАЦИЯ АВТОРИЗАЦИИ И АВТОВХОД ПО ССЫЛКЕ
+    // ============================================================
+    async function initAuth() {
+      try {
+        if (!hasCustomUserConfig && typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error("Ошибка авторизации Firebase:", err);
+        lobbyStatusText.textContent = `Ошибка подключения (${err.code || err.message}). Проверьте Anonymous Auth в Firebase.`;
+      }
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) return;
+      currentUser = user;
+      lobbyStatusText.textContent = "Создайте комнату или введите код друга.";
+
+      const urlRoomCode = getRoomCodeFromUrl();
+      if (urlRoomCode && !hasAutoJoinedFromUrl && !activeRoomId) {
+        hasAutoJoinedFromUrl = true;
+        roomCodeInput.value = urlRoomCode;
+        try {
+          const snap = await getDoc(roomDocRef(urlRoomCode));
+          if (snap.exists()) {
+            await enterRoom(urlRoomCode, false);
+          } else {
+            lobbyStatusText.textContent = `Комната ${urlRoomCode} не найдена.`;
+          }
+        } catch (err) {
+          console.error("Ошибка автовхода по ссылке:", err);
+        }
+      }
+    });
+
+    initAuth();
+  </script>
+</body>
+</html>
