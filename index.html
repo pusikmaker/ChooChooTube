@@ -155,7 +155,7 @@
     .player-aspect {
       position: relative;
       width: 100%;
-      padding-top: 56.25%;
+      aspect-ratio: 16 / 9;
       background: #000000;
       border-radius: 1rem;
       overflow: hidden;
@@ -168,35 +168,61 @@
       height: 100%;
     }
 
-    /* Полноэкранный режим: нативный Fullscreen API (на весь монитор) */
-    .player-aspect:fullscreen,
-    .player-aspect:-webkit-full-screen,
-    .player-aspect:-moz-full-screen {
+    #ytPlayerMount iframe {
+      width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    /* Полноэкранный режим: нативный Fullscreen API (отдельные блоки для совместимости браузеров) */
+    .player-aspect:fullscreen {
       position: fixed !important;
-      top: 0 !important;
-      left: 0 !important;
-      right: 0 !important;
-      bottom: 0 !important;
+      inset: 0 !important;
       width: 100vw !important;
       height: 100vh !important;
       max-width: none !important;
       max-height: none !important;
+      aspect-ratio: auto !important;
       padding: 0 !important;
       margin: 0 !important;
       border-radius: 0 !important;
       background: #000000 !important;
     }
 
-    .player-aspect:fullscreen > .player-layer,
-    .player-aspect:-webkit-full-screen > .player-layer,
-    .player-aspect:-moz-full-screen > .player-layer {
+    .player-aspect:-webkit-full-screen {
       position: fixed !important;
-      top: 0 !important;
-      left: 0 !important;
-      right: 0 !important;
-      bottom: 0 !important;
+      inset: 0 !important;
       width: 100vw !important;
       height: 100vh !important;
+      max-width: none !important;
+      max-height: none !important;
+      aspect-ratio: auto !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      border-radius: 0 !important;
+      background: #000000 !important;
+    }
+
+    .player-aspect.is-native-fullscreen {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      max-width: none !important;
+      max-height: none !important;
+      aspect-ratio: auto !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      border-radius: 0 !important;
+      background: #000000 !important;
+    }
+
+    .player-aspect.is-native-fullscreen > .player-layer,
+    .player-aspect.pseudo-fullscreen > .player-layer {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
     }
 
     /* Резервный полноэкранный режим поверх всего окна (когда песочница блокирует монитор) */
@@ -221,13 +247,11 @@
 
     .player-aspect.pseudo-fullscreen {
       position: fixed !important;
-      top: 0 !important;
-      left: 0 !important;
-      right: 0 !important;
-      bottom: 0 !important;
+      inset: 0 !important;
       width: 100vw !important;
       height: 100vh !important;
-      padding-top: 0 !important;
+      aspect-ratio: auto !important;
+      padding: 0 !important;
       margin: 0 !important;
       z-index: 2147483647 !important;
       border-radius: 0 !important;
@@ -557,15 +581,6 @@
               ></iframe>
             </div>
 
-            <!-- Плавающая кнопка включения звука при автозапуске -->
-            <button
-              id="unmuteFloatingBtn"
-              type="button"
-              class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 z-30 btn-primary px-5 py-2.5 rounded-full text-sm shadow-2xl cursor-pointer"
-            >
-              🔊 Включить звук
-            </button>
-
             <!-- Кнопка сворачивания в полноэкранном режиме (исчезает через 3 сек) -->
             <button
               id="exitPseudoFsBtn"
@@ -748,7 +763,6 @@
     const html5Video = document.getElementById("html5Video");
     const genericIframeLayer = document.getElementById("genericIframeLayer");
     const genericIframe = document.getElementById("genericIframe");
-    const unmuteFloatingBtn = document.getElementById("unmuteFloatingBtn");
     const exitPseudoFsBtn = document.getElementById("exitPseudoFsBtn");
     const ytErrorOverlay = document.getElementById("ytErrorOverlay");
     const retryYtLoadBtn = document.getElementById("retryYtLoadBtn");
@@ -1149,7 +1163,6 @@
       ytPlayerLayer.classList.add("hidden");
       html5PlayerLayer.classList.add("hidden");
       genericIframeLayer.classList.add("hidden");
-      unmuteFloatingBtn.classList.add("hidden");
       ytErrorOverlay.classList.add("hidden");
     }
 
@@ -1274,7 +1287,6 @@
                 if (ytPlayer && ytPlayerReady && ytPlayer.getPlayerState() !== 1) {
                   ytPlayer.mute();
                   ytPlayer.playVideo();
-                  unmuteFloatingBtn.classList.remove("hidden");
                 }
               }, 700);
             } else {
@@ -1326,7 +1338,6 @@
               return;
             }
             ytErrorOverlay.classList.remove("hidden");
-            unmuteFloatingBtn.classList.add("hidden");
           }
         }
       });
@@ -1359,7 +1370,6 @@
           html5Video.play().catch(() => {
             html5Video.muted = true;
             html5Video.play().catch(() => {});
-            unmuteFloatingBtn.classList.remove("hidden");
           });
         } else {
           html5Video.pause();
@@ -1416,16 +1426,6 @@
     html5Video.addEventListener("ended", () => {
       if (activeMediaType !== "html5" || Date.now() < suppressOutgoingUntil) return;
       playNextFromQueue();
-    });
-
-    unmuteFloatingBtn.addEventListener("click", () => {
-      if (activeMediaType === "youtube" && ytPlayer && ytPlayerReady) {
-        ytPlayer.unMute();
-        ytPlayer.setVolume(100);
-      } else if (activeMediaType === "html5") {
-        html5Video.muted = false;
-      }
-      unmuteFloatingBtn.classList.add("hidden");
     });
 
     retryYtLoadBtn.addEventListener("click", () => {
@@ -1526,7 +1526,6 @@
           html5Video.play().catch(() => {
             html5Video.muted = true;
             html5Video.play().catch(() => {});
-            unmuteFloatingBtn.classList.remove("hidden");
           });
         } else if (!shouldPlay && !html5Video.paused) {
           html5Video.pause();
@@ -1935,7 +1934,9 @@
     }
 
     function syncFullscreenButtonState() {
-      const isFs = Boolean(getNativeFullscreenElement() || isPseudoFullscreen);
+      const nativeFs = Boolean(getNativeFullscreenElement());
+      playerContainer.classList.toggle("is-native-fullscreen", nativeFs);
+      const isFs = nativeFs || isPseudoFullscreen;
       fullscreenBtnLabel.textContent = isFs ? "Свернуть" : "На весь экран";
     }
 
@@ -1945,14 +1946,12 @@
         clearTimeout(pseudoFsHideTimer);
         pseudoFsHideTimer = null;
       }
-
       exitPseudoFsBtn.classList.remove("hidden");
       requestAnimationFrame(() => {
         if (!isPseudoFullscreen) return;
         exitPseudoFsBtn.classList.remove("opacity-0", "pointer-events-none");
         exitPseudoFsBtn.classList.add("opacity-100");
       });
-
       pseudoFsHideTimer = setTimeout(() => {
         exitPseudoFsBtn.classList.remove("opacity-100");
         exitPseudoFsBtn.classList.add("opacity-0", "pointer-events-none");
@@ -2016,7 +2015,6 @@
 
     async function toggleFullscreenMode() {
       const nativeFsEl = getNativeFullscreenElement();
-
       if (nativeFsEl) {
         try {
           if (document.exitFullscreen) {
@@ -2039,52 +2037,41 @@
         return;
       }
 
-      // 1. Запрашиваем настоящий системный Fullscreen API на весь физический монитор
+      // 1. Пробуем системный полноэкранный режим на весь монитор
       const openedOnMonitor = await requestMonitorFullscreen(playerContainer);
       if (openedOnMonitor) {
+        syncFullscreenButtonState();
         return;
       }
 
-      // 2. Для мобильного Safari пробуем нативный полноэкранный режим видеоэлемента
-      if (activeMediaType === "html5" && typeof html5Video.webkitEnterFullscreen === "function") {
-        try {
-          html5Video.webkitEnterFullscreen();
-          return;
-        } catch {
-          // Переходим к резервному режиму
-        }
-      }
-
-      // 3. Резервный полнооконный режим поверх всех элементов (если предпросмотр блокирует монитор)
+      // 2. Резервный полнооконный режим поверх всего интерфейса
       enterPseudoFullscreen();
     }
 
     fullscreenBtn.addEventListener("click", toggleFullscreenMode);
     exitPseudoFsBtn.addEventListener("click", exitPseudoFullscreen);
 
-    // Показываем кнопку сворачивания на 3 секунды при движении мыши или касании
-    ["mousemove", "touchstart"].forEach((evtName) => {
-      document.addEventListener(
-        evtName,
-        () => {
-          if (isPseudoFullscreen) {
-            revealPseudoFsButtonTemporarily();
-          }
-        },
-        { passive: true }
-      );
+    playerContainer.addEventListener("mousemove", () => {
+      if (isPseudoFullscreen) {
+        revealPseudoFsButtonTemporarily();
+      }
     });
 
-    window.addEventListener(
-      "keydown",
-      (e) => {
-        if (e.key === "Escape" && isPseudoFullscreen) {
-          e.preventDefault();
-          exitPseudoFullscreen();
+    playerContainer.addEventListener(
+      "touchstart",
+      () => {
+        if (isPseudoFullscreen) {
+          revealPseudoFsButtonTemporarily();
         }
       },
-      true
+      { passive: true }
     );
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isPseudoFullscreen) {
+        exitPseudoFullscreen();
+      }
+    });
 
     document.addEventListener("fullscreenchange", syncFullscreenButtonState);
     document.addEventListener("webkitfullscreenchange", syncFullscreenButtonState);
@@ -2092,8 +2079,27 @@
     document.addEventListener("MSFullscreenChange", syncFullscreenButtonState);
 
     // ============================================================
-    // 13. ОБРАБОТЧИКИ КНОПОК, ВКЛАДОК И ФОРМ
+    // 13. ОБРАБОТЧИКИ СОБЫТИЙ ИНТЕРФЕЙСА (ЛОББИ, ШАПКА, ЧАТ, ВКЛАДКИ)
     // ============================================================
+    try {
+      const savedNick = localStorage.getItem("choochootube_nick");
+      if (savedNick && savedNick.trim()) {
+        userNickname = savedNick.trim().slice(0, 24);
+        nicknameInput.value = userNickname;
+      }
+    } catch {
+      // Игнорируем
+    }
+
+    nicknameInput.addEventListener("change", () => {
+      const nick = getActiveNickname();
+      try {
+        localStorage.setItem("choochootube_nick", nick);
+      } catch {
+        // Игнорируем
+      }
+    });
+
     copyCodeBtn.addEventListener("click", () => {
       if (!activeRoomId) return;
       if (copyTextToClipboard(activeRoomId)) {
@@ -2105,21 +2111,31 @@
       if (!activeRoomId) return;
       const shareUrl = getRoomShareUrl(activeRoomId);
       if (copyTextToClipboard(shareUrl)) {
-        flashButtonLabel(copyLinkLabel, "Ссылка скопирована!", "Копировать ссылку");
+        flashButtonLabel(copyLinkLabel, "Скопировано!", "Копировать ссылку");
       }
     });
 
-    leaveRoomBtn.addEventListener("click", leaveRoom);
+    leaveRoomBtn.addEventListener("click", () => {
+      leaveRoom();
+    });
 
     createRoomBtn.addEventListener("click", async () => {
-      if (!currentUser) return;
+      if (!currentUser) {
+        lobbyStatusText.textContent = "Ожидание подключения к серверу...";
+        return;
+      }
       createRoomBtn.disabled = true;
+      lobbyStatusText.textContent = "Создание комнаты...";
       try {
-        const newCode = generateRoomCode();
-        await enterRoom(newCode, true);
+        let code = generateRoomCode();
+        const existing = await getDoc(roomDocRef(code));
+        if (existing.exists()) {
+          code = generateRoomCode();
+        }
+        await enterRoom(code, true);
       } catch (err) {
         console.error("Ошибка создания комнаты:", err);
-        lobbyStatusText.textContent = `Ошибка создания комнаты: ${err.code || err.message}`;
+        lobbyStatusText.textContent = "Не удалось создать комнату. Проверьте доступ к базе данных.";
       } finally {
         createRoomBtn.disabled = false;
       }
@@ -2127,61 +2143,63 @@
 
     joinRoomForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!currentUser) return;
+      if (!currentUser) {
+        lobbyStatusText.textContent = "Ожидание подключения к серверу...";
+        return;
+      }
       const code = sanitizeRoomCode(roomCodeInput.value);
       if (code.length < 4) {
         lobbyStatusText.textContent = "Введите корректный код комнаты.";
         return;
       }
-
+      lobbyStatusText.textContent = `Подключение к комнате ${code}...`;
       try {
-        lobbyStatusText.textContent = `Подключение к комнате ${code}...`;
         const snap = await getDoc(roomDocRef(code));
         if (!snap.exists()) {
-          lobbyStatusText.textContent = `Комната ${code} не найдена. Проверьте код или создайте новую.`;
+          lobbyStatusText.textContent = `Комната ${code} не найдена.`;
           return;
         }
         await enterRoom(code, false);
       } catch (err) {
         console.error("Ошибка входа в комнату:", err);
-        lobbyStatusText.textContent = `Ошибка входа: ${err.code || err.message}`;
+        lobbyStatusText.textContent = "Ошибка при входе в комнату.";
       }
     });
 
     videoUrlForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const raw = videoUrlInput.value.trim();
-      if (!raw) return;
+      const rawUrl = videoUrlInput.value.trim();
+      if (!rawUrl) return;
       videoUrlInput.value = "";
-      await loadVideoInRoom(raw);
+      await loadVideoInRoom(rawUrl);
     });
 
     addToQueueBtn.addEventListener("click", async () => {
-      const raw = videoUrlInput.value.trim();
-      if (!raw) return;
+      const rawUrl = videoUrlInput.value.trim();
+      if (!rawUrl) return;
       videoUrlInput.value = "";
-      await addVideoToQueue(raw);
+      await addVideoToQueue(rawUrl);
     });
 
     chatForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const text = chatInput.value;
-      if (!text.trim()) return;
+      const msg = chatInput.value;
+      if (!msg.trim()) return;
       chatInput.value = "";
-      await sendUserChatMessage(text);
+      await sendUserChatMessage(msg);
     });
 
-    sidebarTabs.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const target = btn.getAttribute("data-tab");
-        sidebarTabs.forEach((tab) => {
-          const isSelected = tab.getAttribute("data-tab") === target;
-          tab.classList.toggle("border-[var(--accent)]", isSelected);
-          tab.classList.toggle("text-[var(--accent)]", isSelected);
-          tab.classList.toggle("font-bold", isSelected);
-          tab.classList.toggle("border-transparent", !isSelected);
-          tab.classList.toggle("text-[var(--text-secondary)]", !isSelected);
-          tab.classList.toggle("font-semibold", !isSelected);
+    sidebarTabs.forEach((tabBtn) => {
+      tabBtn.addEventListener("click", () => {
+        const target = tabBtn.getAttribute("data-tab");
+        sidebarTabs.forEach((btn) => {
+          const isSelected = btn === tabBtn;
+          btn.classList.toggle("border-[var(--accent)]", isSelected);
+          btn.classList.toggle("text-[var(--accent)]", isSelected);
+          btn.classList.toggle("font-bold", isSelected);
+          btn.classList.toggle("border-transparent", !isSelected);
+          btn.classList.toggle("text-[var(--text-secondary)]", !isSelected);
+          btn.classList.toggle("font-semibold", !isSelected);
         });
 
         tabPanelChat.classList.toggle("hidden", target !== "chat");
@@ -2191,9 +2209,33 @@
     });
 
     // ============================================================
-    // 14. ИНИЦИАЛИЗАЦИЯ АВТОРИЗАЦИИ И АВТОВХОД ПО ССЫЛКЕ
+    // 14. ИНИЦИАЛИЗАЦИЯ АВТОРИЗАЦИИ FIREBASE
     // ============================================================
-    async function initAuth() {
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) return;
+      currentUser = user;
+      lobbyStatusText.textContent = "Создайте комнату или введите код друга.";
+
+      if (!hasAutoJoinedFromUrl) {
+        hasAutoJoinedFromUrl = true;
+        const urlRoomCode = getRoomCodeFromUrl();
+        if (urlRoomCode) {
+          roomCodeInput.value = urlRoomCode;
+          try {
+            const snap = await getDoc(roomDocRef(urlRoomCode));
+            if (snap.exists()) {
+              await enterRoom(urlRoomCode, false);
+            } else {
+              lobbyStatusText.textContent = `Комната ${urlRoomCode} не найдена.`;
+            }
+          } catch (err) {
+            console.error("Ошибка автоматического входа по ссылке:", err);
+          }
+        }
+      }
+    });
+
+    (async () => {
       try {
         if (!hasCustomUserConfig && typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
           await signInWithCustomToken(auth, __initial_auth_token);
@@ -2202,33 +2244,9 @@
         }
       } catch (err) {
         console.error("Ошибка авторизации Firebase:", err);
-        lobbyStatusText.textContent = `Ошибка подключения (${err.code || err.message}). Проверьте Anonymous Auth в Firebase.`;
+        lobbyStatusText.textContent = `Ошибка подключения (${err.code || "auth"}).`;
       }
-    }
-
-    onAuthStateChanged(auth, async (user) => {
-      if (!user) return;
-      currentUser = user;
-      lobbyStatusText.textContent = "Создайте комнату или введите код друга.";
-
-      const urlRoomCode = getRoomCodeFromUrl();
-      if (urlRoomCode && !hasAutoJoinedFromUrl && !activeRoomId) {
-        hasAutoJoinedFromUrl = true;
-        roomCodeInput.value = urlRoomCode;
-        try {
-          const snap = await getDoc(roomDocRef(urlRoomCode));
-          if (snap.exists()) {
-            await enterRoom(urlRoomCode, false);
-          } else {
-            lobbyStatusText.textContent = `Комната ${urlRoomCode} не найдена.`;
-          }
-        } catch (err) {
-          console.error("Ошибка автовхода по ссылке:", err);
-        }
-      }
-    });
-
-    initAuth();
+    })();
   </script>
 </body>
 </html>
