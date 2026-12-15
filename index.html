@@ -501,6 +501,15 @@
       box-shadow: 0 0 10px rgba(255, 106, 0, 0.65);
       cursor: pointer;
     }
+
+    @keyframes syncSpinOnce {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .sync-spin-once {
+      animation: syncSpinOnce 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
   </style>
 </head>
 <body class="flex flex-col min-h-screen">
@@ -825,22 +834,23 @@
             </div>
 
             <!-- Кнопки управления воспроизведением и режимами -->
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+              <div class="flex flex-wrap items-center gap-2">
                 <!-- Пуск / Пауза -->
                 <button
                   id="ctrlPlayPauseBtn"
                   type="button"
                   aria-label="Пуск или пауза"
-                  class="btn-primary px-3.5 py-1.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
+                  class="btn-primary h-11 px-4 rounded-xl text-sm flex items-center gap-2 cursor-pointer"
                 >
-                  <svg id="ctrlPlayIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M8 5v14l11-7z" />
+                  <svg id="ctrlPlayIcon" class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M7.5 5.25a1.25 1.25 0 0 1 1.9-1.06l10.25 6.75a1.25 1.25 0 0 1 0 2.12L9.4 19.81a1.25 1.25 0 0 1-1.9-1.06V5.25Z" />
                   </svg>
-                  <svg id="ctrlPauseIcon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
+                  <svg id="ctrlPauseIcon" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="6" y="4.5" width="4.5" height="15" rx="1.5" />
+                    <rect x="13.5" y="4.5" width="4.5" height="15" rx="1.5" />
                   </svg>
-                  <span id="ctrlPlayPauseLabel">Пуск</span>
+                  <span id="ctrlPlayPauseLabel" class="font-bold">Пуск</span>
                 </button>
 
                 <!-- Назад на 10 сек -->
@@ -848,9 +858,14 @@
                   id="ctrlRewindBtn"
                   type="button"
                   title="Назад на 10 секунд"
-                  class="btn-secondary px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
+                  aria-label="Назад на 10 секунд"
+                  class="btn-secondary h-11 px-3.5 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  ↺ 10с
+                  <svg class="w-6 h-6 text-[var(--text-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                    <path d="M3 3v5h5" />
+                    <text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.5" font-weight="800" font-family="Inter, sans-serif">10</text>
+                  </svg>
                 </button>
 
                 <!-- Вперёд на 10 сек -->
@@ -858,19 +873,31 @@
                   id="ctrlForwardBtn"
                   type="button"
                   title="Вперёд на 10 секунд"
-                  class="btn-secondary px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
+                  aria-label="Вперёд на 10 секунд"
+                  class="btn-secondary h-11 px-3.5 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  10с ↻
+                  <svg class="w-6 h-6 text-[var(--text-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+                    <path d="M21 3v5h-5" />
+                    <text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.5" font-weight="800" font-family="Inter, sans-serif">10</text>
+                  </svg>
                 </button>
 
-                <!-- Принудительная синхронизация -->
+                <!-- Подтянуть мой плеер к комнате -->
                 <button
                   id="ctrlSyncBtn"
                   type="button"
-                  title="Синхронизировать всех участников по вашему времени"
-                  class="btn-secondary px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  title="Подтянуть ваш плеер к текущему моменту комнаты"
+                  aria-label="Синхронизировать мой плеер с комнатой"
+                  class="btn-secondary h-11 px-4 rounded-xl text-sm font-semibold flex items-center gap-2 cursor-pointer"
                 >
-                  <span>🔄</span>
+                  <svg id="ctrlSyncIcon" class="w-5 h-5 text-[var(--accent)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 11a8 8 0 0 0-14.5-4.7L3.5 8.5" />
+                    <path d="M3.5 4v4.5H8" />
+                    <path d="M4 13a8 8 0 0 0 14.5 4.7l2-2.2" />
+                    <path d="M20.5 20v-4.5H16" />
+                    <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+                  </svg>
                   <span id="ctrlSyncLabel" class="hidden sm:inline">Синхр.</span>
                 </button>
               </div>
@@ -882,7 +909,7 @@
                 <select
                   id="ctrlSpeedSelect"
                   aria-label="Скорость воспроизведения"
-                  class="input-field px-2 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
+                  class="input-field h-11 px-3 rounded-xl text-sm font-semibold cursor-pointer"
                 >
                   <option value="0.5">0.5x</option>
                   <option value="0.75">0.75x</option>
@@ -896,9 +923,20 @@
                 <button
                   id="fullscreenBtn"
                   type="button"
-                  class="btn-secondary px-3.5 py-1.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
+                  class="btn-secondary h-11 px-4 rounded-xl text-sm flex items-center gap-2 cursor-pointer"
                 >
-                  <span>⛶</span>
+                  <svg id="fullscreenExpandIcon" class="w-5 h-5 text-[var(--text-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+                    <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+                    <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+                    <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+                  </svg>
+                  <svg id="fullscreenCompressIcon" class="w-5 h-5 text-[var(--text-primary)] hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+                    <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+                    <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+                    <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+                  </svg>
                   <span id="fullscreenBtnLabel">На весь экран</span>
                 </button>
               </div>
@@ -1235,6 +1273,8 @@
     const retryYtLoadBtn = document.getElementById("retryYtLoadBtn");
     const lastUpdaterText = document.getElementById("lastUpdaterText");
     const fullscreenBtn = document.getElementById("fullscreenBtn");
+    const fullscreenExpandIcon = document.getElementById("fullscreenExpandIcon");
+    const fullscreenCompressIcon = document.getElementById("fullscreenCompressIcon");
     const fullscreenBtnLabel = document.getElementById("fullscreenBtnLabel");
 
     const ctrlCurrentTime = document.getElementById("ctrlCurrentTime");
@@ -1247,6 +1287,7 @@
     const ctrlRewindBtn = document.getElementById("ctrlRewindBtn");
     const ctrlForwardBtn = document.getElementById("ctrlForwardBtn");
     const ctrlSyncBtn = document.getElementById("ctrlSyncBtn");
+    const ctrlSyncIcon = document.getElementById("ctrlSyncIcon");
     const ctrlSyncLabel = document.getElementById("ctrlSyncLabel");
     const ctrlSpeedSelect = document.getElementById("ctrlSpeedSelect");
 
@@ -2330,9 +2371,9 @@
       activeMediaType = "rutube";
       activeMediaKey = mediaKey;
       rutubeReady = false;
-      rutubeLocalPlaying = shouldPlay;
+      rutubeLocalPlaying = false;
       lastKnownRutubeTime = targetTime;
-      lastRutubeTimeUpdateAt = Date.now();
+      lastRutubeTimeUpdateAt = 0;
       suppressOutgoingUntil = Date.now() + 3000;
 
       genericIframe.src = embedUrl;
@@ -2366,6 +2407,7 @@
           sendRutubeCommand("player:pause", {});
           rutubeLocalPlaying = false;
         }
+        lastRutubeTimeUpdateAt = Date.now();
         updateCustomPlayerBarUI();
       } else if (msg.type === "player:durationChange") {
         const dur = Number(msg.data?.duration);
@@ -2376,30 +2418,50 @@
       } else if (msg.type === "player:currentTime") {
         const cur = Number(msg.data?.time);
         if (isFinite(cur)) {
+          const nowMs = Date.now();
+          if (rutubeReady && lastRutubeTimeUpdateAt > 0 && nowMs >= suppressOutgoingUntil) {
+            const dtSec = Math.max(0, (nowMs - lastRutubeTimeUpdateAt) / 1000);
+            const expectedLocal = lastKnownRutubeTime + (rutubeLocalPlaying ? dtSec : 0);
+            const jump = Math.abs(cur - expectedLocal);
+            // Перехват ручной перемотки внутри самого плеера RuTube
+            if (jump > 2.6 && dtSec < 5) {
+              suppressOutgoingUntil = nowMs + 1600;
+              lastKnownRutubeTime = cur;
+              lastRutubeTimeUpdateAt = nowMs;
+              broadcastPlaybackState({
+                actionType: "seek",
+                isPlaying: rutubeLocalPlaying,
+                currentTime: cur,
+                playbackRate: 1
+              });
+              updateCustomPlayerBarUI();
+              return;
+            }
+          }
           lastKnownRutubeTime = cur;
-          lastRutubeTimeUpdateAt = Date.now();
+          lastRutubeTimeUpdateAt = nowMs;
         }
       } else if (msg.type === "player:changeState") {
         const st = msg.data?.state;
-        const wasPlaying = rutubeLocalPlaying;
+        const nowMs = Date.now();
         if (st === "playing") {
           rutubeLocalPlaying = true;
           updateCustomPlayerBarUI();
-          if (Date.now() >= suppressOutgoingUntil && !wasPlaying) {
-            suppressOutgoingUntil = Date.now() + 1200;
+          if (nowMs >= suppressOutgoingUntil) {
+            suppressOutgoingUntil = nowMs + 1000;
             broadcastPlaybackState({ actionType: "play", isPlaying: true, currentTime: lastKnownRutubeTime, playbackRate: 1 });
           }
         } else if (st === "paused") {
           rutubeLocalPlaying = false;
           updateCustomPlayerBarUI();
-          if (Date.now() >= suppressOutgoingUntil && wasPlaying) {
-            suppressOutgoingUntil = Date.now() + 1200;
+          if (nowMs >= suppressOutgoingUntil) {
+            suppressOutgoingUntil = nowMs + 1000;
             broadcastPlaybackState({ actionType: "pause", isPlaying: false, currentTime: lastKnownRutubeTime, playbackRate: 1 });
           }
         } else if (st === "stopped") {
           rutubeLocalPlaying = false;
           updateCustomPlayerBarUI();
-          if (Date.now() >= suppressOutgoingUntil) {
+          if (nowMs >= suppressOutgoingUntil) {
             playNextFromQueue();
           }
         }
@@ -2413,7 +2475,8 @@
       activeMediaType = "vk";
       activeMediaKey = mediaKey;
       lastKnownVkTime = targetTime;
-      vkLocalPlaying = shouldPlay;
+      lastVkTimeUpdateAt = 0;
+      vkLocalPlaying = false;
 
       suppressOutgoingUntil = Date.now() + 3000;
 
@@ -2443,6 +2506,7 @@
                 vkPlayer.pause();
                 vkLocalPlaying = false;
               }
+              lastVkTimeUpdateAt = Date.now();
             };
 
             vkPlayer.on("inited", applyInitialVkSync);
@@ -2454,49 +2518,49 @@
 
             vkPlayer.on("started", (state) => {
               vkPlayerReady = true;
-              const wasPlaying = vkLocalPlaying;
               vkLocalPlaying = true;
               const cur = Number(state?.time);
               if (isFinite(cur)) lastKnownVkTime = cur;
               const dur = Number(state?.duration);
               if (isFinite(dur) && dur > 0) vkDuration = dur;
-              lastVkTimeUpdateAt = Date.now();
+              const nowMs = Date.now();
+              lastVkTimeUpdateAt = nowMs;
               updateCustomPlayerBarUI();
 
-              if (Date.now() < suppressOutgoingUntil || wasPlaying) return;
-              suppressOutgoingUntil = Date.now() + 1200;
+              if (nowMs < suppressOutgoingUntil) return;
+              suppressOutgoingUntil = nowMs + 1000;
               broadcastPlaybackState({ actionType: "play", isPlaying: true, currentTime: lastKnownVkTime, playbackRate: 1 });
             });
 
             vkPlayer.on("resumed", (state) => {
               vkPlayerReady = true;
-              const wasPlaying = vkLocalPlaying;
               vkLocalPlaying = true;
               const cur = Number(state?.time);
               if (isFinite(cur)) lastKnownVkTime = cur;
               const dur = Number(state?.duration);
               if (isFinite(dur) && dur > 0) vkDuration = dur;
-              lastVkTimeUpdateAt = Date.now();
+              const nowMs = Date.now();
+              lastVkTimeUpdateAt = nowMs;
               updateCustomPlayerBarUI();
 
-              if (Date.now() < suppressOutgoingUntil || wasPlaying) return;
-              suppressOutgoingUntil = Date.now() + 1200;
+              if (nowMs < suppressOutgoingUntil) return;
+              suppressOutgoingUntil = nowMs + 1000;
               broadcastPlaybackState({ actionType: "play", isPlaying: true, currentTime: lastKnownVkTime, playbackRate: 1 });
             });
 
             vkPlayer.on("paused", (state) => {
               vkPlayerReady = true;
-              const wasPlaying = vkLocalPlaying;
               vkLocalPlaying = false;
               const cur = Number(state?.time);
               if (isFinite(cur)) lastKnownVkTime = cur;
               const dur = Number(state?.duration);
               if (isFinite(dur) && dur > 0) vkDuration = dur;
-              lastVkTimeUpdateAt = Date.now();
+              const nowMs = Date.now();
+              lastVkTimeUpdateAt = nowMs;
               updateCustomPlayerBarUI();
 
-              if (Date.now() < suppressOutgoingUntil || !wasPlaying) return;
-              suppressOutgoingUntil = Date.now() + 1200;
+              if (nowMs < suppressOutgoingUntil) return;
+              suppressOutgoingUntil = nowMs + 1000;
               broadcastPlaybackState({ actionType: "pause", isPlaying: false, currentTime: lastKnownVkTime, playbackRate: 1 });
             });
 
@@ -2507,16 +2571,35 @@
               playNextFromQueue();
             });
 
-            // timeupdate в VK используем ТОЛЬКО для шкалы времени, без отправки seek в комнату
+            // Отслеживаем текущее время и ручную перемотку внутри самого плеера VK
             vkPlayer.on("timeupdate", (state) => {
               const cur = Number(state?.time);
-              if (isFinite(cur)) {
-                lastKnownVkTime = cur;
-                lastVkTimeUpdateAt = Date.now();
-              }
               const dur = Number(state?.duration);
               if (isFinite(dur) && dur > 0) {
                 vkDuration = dur;
+              }
+              if (isFinite(cur)) {
+                const nowMs = Date.now();
+                if (vkPlayerReady && lastVkTimeUpdateAt > 0 && nowMs >= suppressOutgoingUntil) {
+                  const dtSec = Math.max(0, (nowMs - lastVkTimeUpdateAt) / 1000);
+                  const expectedLocal = lastKnownVkTime + (vkLocalPlaying ? dtSec : 0);
+                  const jump = Math.abs(cur - expectedLocal);
+                  if (jump > 2.6 && dtSec < 5) {
+                    suppressOutgoingUntil = nowMs + 1600;
+                    lastKnownVkTime = cur;
+                    lastVkTimeUpdateAt = nowMs;
+                    broadcastPlaybackState({
+                      actionType: "seek",
+                      isPlaying: vkLocalPlaying,
+                      currentTime: cur,
+                      playbackRate: 1
+                    });
+                    updateCustomPlayerBarUI();
+                    return;
+                  }
+                }
+                lastKnownVkTime = cur;
+                lastVkTimeUpdateAt = nowMs;
               }
             });
           } catch (err) {
@@ -3489,22 +3572,21 @@
       const isFs = isNative || isPseudoFullscreen;
       playerContainer.classList.toggle("is-native-fullscreen", isNative);
       fullscreenBtnLabel.textContent = isFs ? "Свернуть" : "На весь экран";
+      if (fullscreenExpandIcon && fullscreenCompressIcon) {
+        fullscreenExpandIcon.classList.toggle("hidden", isFs);
+        fullscreenCompressIcon.classList.toggle("hidden", !isFs);
+      }
     }
 
     function revealPseudoFsButtonTemporarily() {
       if (!isPseudoFullscreen) return;
+      exitPseudoFsBtn.classList.remove("hidden", "opacity-0", "pointer-events-none");
+      exitPseudoFsBtn.classList.add("opacity-100");
       if (pseudoFsHideTimer) {
         clearTimeout(pseudoFsHideTimer);
-        pseudoFsHideTimer = null;
       }
-      exitPseudoFsBtn.classList.remove("hidden");
-      requestAnimationFrame(() => {
-        if (!isPseudoFullscreen) return;
-        exitPseudoFsBtn.classList.remove("opacity-0", "pointer-events-none");
-        exitPseudoFsBtn.classList.add("opacity-100");
-      });
-
       pseudoFsHideTimer = setTimeout(() => {
+        if (!isPseudoFullscreen) return;
         exitPseudoFsBtn.classList.remove("opacity-100");
         exitPseudoFsBtn.classList.add("opacity-0", "pointer-events-none");
       }, 3000);
@@ -3514,13 +3596,8 @@
       isPseudoFullscreen = true;
       document.body.classList.add("pseudo-fs-active");
       playerContainer.classList.add("pseudo-fullscreen");
-      syncFullscreenButtonState();
       revealPseudoFsButtonTemporarily();
-      try {
-        playerContainer.focus({ preventScroll: true });
-      } catch {
-        // Игнорируем
-      }
+      syncFullscreenButtonState();
     }
 
     function exitPseudoFullscreen() {
@@ -3777,50 +3854,60 @@
     });
 
     ctrlSyncBtn.addEventListener("click", async () => {
-      if (!activeRoomId || !lastRemoteState || !lastRemoteState.videoUrl) return;
-      const { cur } = getLocalCurrentTimeAndDuration();
-      const isPlaying = getLocalIsPlaying();
-      const rate = Number(ctrlSpeedSelect.value) || 1;
+      if (!activeRoomId || !currentUser) return;
 
-      suppressOutgoingUntil = Date.now() + 2200;
-      applyLocalPlaybackCommand(isPlaying, cur, rate);
-      flashButtonLabel(ctrlSyncLabel, "Синхр. ✓", "Синхр.");
+      // Плавное вращение иконки синхронизации при клике
+      if (ctrlSyncIcon) {
+        ctrlSyncIcon.classList.remove("sync-spin-once");
+        void ctrlSyncIcon.offsetWidth;
+        ctrlSyncIcon.classList.add("sync-spin-once");
+      }
 
-      // Отправляем принудительную синхронизацию всем участникам комнаты одновременно
-      await broadcastPlaybackState({
-        actionType: "force_sync",
-        isPlaying,
-        currentTime: cur,
-        playbackRate: rate
-      });
-    });
+      try {
+        // Запрашиваем актуальное состояние комнаты и подтягиваем ТОЛЬКО свой плеер
+        const snap = await getDoc(roomDocRef(activeRoomId));
+        if (!snap.exists()) return;
+        const freshState = snap.data();
+        lastRemoteState = freshState;
 
-    ctrlSpeedSelect.addEventListener("change", async () => {
-      if (!activeRoomId || !lastRemoteState || !lastRemoteState.videoUrl) return;
-      const rate = Number(ctrlSpeedSelect.value) || 1;
-      const { cur } = getLocalCurrentTimeAndDuration();
-      const isPlaying = getLocalIsPlaying();
+        if (!freshState.videoUrl) return;
+        const parsed = parseVideoUrl(freshState.videoUrl);
+        if (!parsed) return;
 
-      suppressOutgoingUntil = Date.now() + 1800;
-      applyLocalPlaybackCommand(isPlaying, null, rate);
-      await broadcastPlaybackState({
-        actionType: "rate",
-        isPlaying,
-        currentTime: cur,
-        playbackRate: rate
-      });
-    });
+        const expectedTime = computeExpectedTime(freshState);
+        const shouldPlay = Boolean(freshState.isPlaying);
+        const rate = Number(freshState.playbackRate) || 1;
 
-    ctrlTimelineSlider.addEventListener("pointerdown", () => {
-      isUserScrubbingTimeline = true;
+        suppressOutgoingUntil = Date.now() + 2400;
+
+        if (parsed.key !== activeMediaKey) {
+          if (parsed.type === "youtube") {
+            mountYouTubePlayer(parsed.videoId, expectedTime, shouldPlay);
+          } else if (parsed.type === "html5") {
+            mountHtml5Player(parsed.streamUrl, parsed.isHls, expectedTime, shouldPlay);
+          } else if (parsed.type === "vk") {
+            mountVkPlayer(parsed.embedUrl, parsed.key, expectedTime, shouldPlay);
+          } else if (parsed.type === "rutube") {
+            mountRutubePlayer(parsed.embedUrl, parsed.key, expectedTime, shouldPlay);
+          } else {
+            mountGenericIframe(parsed.embedUrl, parsed.key);
+          }
+        } else {
+          applyLocalPlaybackCommand(shouldPlay, expectedTime, rate);
+        }
+
+        flashButtonLabel(ctrlSyncLabel, "Готово ✓", "Синхр.");
+      } catch (err) {
+        console.error("Ошибка синхронизации с комнатой:", err);
+      }
     });
 
     ctrlTimelineSlider.addEventListener("input", () => {
       isUserScrubbingTimeline = true;
       const val = Number(ctrlTimelineSlider.value) || 0;
-      const max = Number(ctrlTimelineSlider.max) || 100;
+      const maxVal = Number(ctrlTimelineSlider.max) || 100;
       ctrlCurrentTime.textContent = formatMediaTime(val);
-      const pct = max > 0 ? Math.min(100, Math.max(0, (val / max) * 100)) : 0;
+      const pct = maxVal > 0 ? Math.min(100, Math.max(0, (val / maxVal) * 100)) : 0;
       ctrlTimelineSlider.style.setProperty("--progress-pct", `${pct.toFixed(2)}%`);
     });
 
@@ -3831,12 +3918,28 @@
       const isPlaying = getLocalIsPlaying();
       const rate = Number(ctrlSpeedSelect.value) || 1;
 
-      suppressOutgoingUntil = Date.now() + 2400;
+      suppressOutgoingUntil = Date.now() + 2200;
       applyLocalPlaybackCommand(isPlaying, target, rate);
       await broadcastPlaybackState({
         actionType: "seek",
         isPlaying,
         currentTime: target,
+        playbackRate: rate
+      });
+    });
+
+    ctrlSpeedSelect.addEventListener("change", async () => {
+      if (!activeRoomId || !lastRemoteState || !lastRemoteState.videoUrl) return;
+      const rate = Number(ctrlSpeedSelect.value) || 1;
+      const isPlaying = getLocalIsPlaying();
+      const { cur } = getLocalCurrentTimeAndDuration();
+
+      suppressOutgoingUntil = Date.now() + 1800;
+      applyLocalPlaybackCommand(isPlaying, null, rate);
+      await broadcastPlaybackState({
+        actionType: "rate",
+        isPlaying,
+        currentTime: cur,
         playbackRate: rate
       });
     });
@@ -3864,30 +3967,22 @@
       await sendUserChatMessage(text);
     });
 
-    // Переключение вкладок боковой панели (Чат / Очередь / Люди)
     sidebarTabs.forEach((tabBtn) => {
       tabBtn.addEventListener("click", () => {
-        const targetTab = tabBtn.getAttribute("data-tab");
-        sidebarTabs.forEach((btn) => {
-          const isSelected = btn.getAttribute("data-tab") === targetTab;
-          btn.classList.toggle("border-[var(--accent)]", isSelected);
-          btn.classList.toggle("text-[var(--accent)]", isSelected);
-          btn.classList.toggle("font-bold", isSelected);
-          btn.classList.toggle("border-transparent", !isSelected);
-          btn.classList.toggle("text-[var(--text-secondary)]", !isSelected);
-          btn.classList.toggle("font-semibold", !isSelected);
+        const target = tabBtn.getAttribute("data-tab");
+        sidebarTabs.forEach((b) => {
+          const isActive = b.getAttribute("data-tab") === target;
+          b.classList.toggle("border-[var(--accent)]", isActive);
+          b.classList.toggle("text-[var(--accent)]", isActive);
+          b.classList.toggle("font-bold", isActive);
+          b.classList.toggle("border-transparent", !isActive);
+          b.classList.toggle("text-[var(--text-secondary)]", !isActive);
+          b.classList.toggle("font-semibold", !isActive);
         });
-
-        tabPanelChat.classList.toggle("hidden", targetTab !== "chat");
-        tabPanelQueue.classList.toggle("hidden", targetTab !== "queue");
-        tabPanelPeople.classList.toggle("hidden", targetTab !== "people");
+        tabPanelChat.classList.toggle("hidden", target !== "chat");
+        tabPanelQueue.classList.toggle("hidden", target !== "queue");
+        tabPanelPeople.classList.toggle("hidden", target !== "people");
       });
-    });
-
-    window.addEventListener("beforeunload", () => {
-      if (activeRoomId && currentUser) {
-        deleteDoc(memberDocRef(activeRoomId, currentUser.uid)).catch(() => {});
-      }
     });
 
     // ============================================================
