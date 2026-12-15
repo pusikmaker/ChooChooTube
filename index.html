@@ -657,7 +657,17 @@
 
   <!-- ЭКРАН 1.5: ЗАПРОС НИКНЕЙМА ПРИ ПЕРВОМ ВХОДЕ ПО ССЫЛКЕ -->
   <section id="inviteNicknameModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="surface-card w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl">
+    <div class="surface-card relative w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl">
+      <button
+        id="closeInviteModalBtn"
+        type="button"
+        aria-label="Закрыть и перейти на главную"
+        title="Отменить и создать свою комнату"
+        class="absolute top-4 right-4 w-9 h-9 rounded-xl btn-secondary flex items-center justify-center text-base cursor-pointer"
+      >
+        ✕
+      </button>
+
       <div class="text-center mb-6">
         <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl btn-primary mb-3 text-2xl">
           👋
@@ -1146,7 +1156,8 @@
       updateDoc,
       deleteDoc,
       onSnapshot,
-      collection
+      collection,
+      serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     // ============================================================
@@ -1197,6 +1208,7 @@
     const savedRoomsList = document.getElementById("savedRoomsList");
 
     const inviteNicknameModal = document.getElementById("inviteNicknameModal");
+    const closeInviteModalBtn = document.getElementById("closeInviteModalBtn");
     const inviteModalRoomTitle = document.getElementById("inviteModalRoomTitle");
     const inviteModalRoomCode = document.getElementById("inviteModalRoomCode");
     const inviteNicknameForm = document.getElementById("inviteNicknameForm");
@@ -1292,6 +1304,7 @@
     let lastAppliedActionNonce = null;
     let currentQueueItems = [];
     let suppressOutgoingUntil = 0;
+    let serverClockOffsetMs = 0;
     let playerUiInterval = null;
     let isUserScrubbingTimeline = false;
 
@@ -1780,6 +1793,28 @@
       return `${pad(mins)}:${pad(secs)}`;
     }
 
+    function getServerNow() {
+      return Date.now() + serverClockOffsetMs;
+    }
+
+    // Выравниваем локальные часы клиента с сервером Firebase, чтобы исключить разрыв времени между ПК
+    async function syncServerClock(uid) {
+      try {
+        const ref = userProfileDocRef(uid);
+        const before = Date.now();
+        await setDoc(ref, { clockPingAt: serverTimestamp() }, { merge: true });
+        const snap = await getDoc(ref);
+        const after = Date.now();
+        const serverTs = snap.data()?.clockPingAt;
+        if (serverTs && typeof serverTs.toMillis === "function") {
+          const rtt = after - before;
+          serverClockOffsetMs = serverTs.toMillis() - (before + rtt / 2);
+        }
+      } catch {
+        // Оставляем нулевое смещение при сбое сети
+      }
+    }
+
     function getLocalCurrentTimeAndDuration() {
       let cur = 0;
       let dur = 0;
@@ -1864,17 +1899,33 @@
     function applyLocalPlaybackCommand(shouldPlay, seekToSec = null, rate = null) {
       if (activeMediaType === "youtube" && ytPlayer && ytPlayerReady) {
         try {
-          if (seekToSec !== null && isFinite(seekToSec)) {
-            ytPlayer.seekTo(Math.max(0, seekToSec), true);
-            lastKnownYtTime = Math.max(0, seekToSec);
-          }
           if (rate !== null && ytPlayer.getPlaybackRate() !== rate) {
             ytPlayer.setPlaybackRate(rate);
           }
           if (shouldPlay) {
+            if (seekToSec !== null && isFinite(seekToSec)) {
+              ytPlayer.seekTo(Math.max(0, seekToSec), true);
+              lastKnownYtTime = Math.max(0, seekToSec);
+            }
             ytPlayer.playVideo();
           } else {
             ytPlayer.pauseVideo();
+            if (seekToSec !== null && isFinite(seekToSec)) {
+              ytPlayer.seekTo(Math.max(0, seekToSec), true);
+              lastKnownYtTime = Math.max(0, seekToSec);
+              // YouTube после seekTo часто сам возобновляет воспроизведение — закрепляем паузу
+              setTimeout(() => {
+                if (activeMediaType === "youtube" && ytPlayer && ytPlayerReady && lastRemoteState && !lastRemoteState.isPlaying) {
+                  try {
+                    if (ytPlayer.getPlayerState() !== 2) {
+                      ytPlayer.pauseVideo();
+                    }
+                  } catch {
+                    // Игнорируем
+                  }
+                }
+              }, 220);
+            }
           }
         } catch {
           // Игнорируем
@@ -1896,17 +1947,37 @@
         }
       } else if (activeMediaType === "vk" && vkPlayer && vkPlayerReady) {
         try {
-          if (seekToSec !== null && isFinite(seekToSec) && typeof vkPlayer.seek === "function") {
-            vkPlayer.seek(Math.max(0, seekToSec));
-            lastKnownVkTime = Math.max(0, seekToSec);
-            lastVkTimeUpdateAt = Date.now();
-          }
-          if (shouldPlay && !vkLocalPlaying && typeof vkPlayer.play === "function") {
-            vkPlayer.play();
-            vkLocalPlaying = true;
-          } else if (!shouldPlay && vkLocalPlaying && typeof vkPlayer.pause === "function") {
-            vkPlayer.pause();
-            vkLocalPlaying = false;
+          if (shouldPlay) {
+            if (seekToSec !== null && isFinite(seekToSec) && typeof vkPlayer.seek === "function") {
+              vkPlayer.seek(Math.max(0, seekToSec));
+              lastKnownVkTime = Math.max(0, seekToSec);
+              lastVkTimeUpdateAt = Date.now();
+            }
+            if (typeof vkPlayer.play === "function") {
+              vkPlayer.play();
+              vkLocalPlaying = true;
+            }
+          } else {
+            // Для VK всегда вызываем pause напрямую без лишнего seek, чтобы экран не мигал
+            if (typeof vkPlayer.pause === "function") {
+              vkPlayer.pause();
+              vkLocalPlaying = false;
+            }
+            if (seekToSec !== null && isFinite(seekToSec) && typeof vkPlayer.seek === "function") {
+              vkPlayer.seek(Math.max(0, seekToSec));
+              lastKnownVkTime = Math.max(0, seekToSec);
+              lastVkTimeUpdateAt = Date.now();
+              setTimeout(() => {
+                if (activeMediaType === "vk" && vkPlayer && vkPlayerReady && lastRemoteState && !lastRemoteState.isPlaying) {
+                  try {
+                    vkPlayer.pause();
+                    vkLocalPlaying = false;
+                  } catch {
+                    // Игнорируем
+                  }
+                }
+              }, 380);
+            }
           }
         } catch {
           // Игнорируем
@@ -2257,8 +2328,37 @@
               updateCustomPlayerBarUI();
 
               if (Date.now() < suppressOutgoingUntil || wasPlaying) return;
-              suppressOutgoingUntil = Date.now() + 1800;
-              broadcastPlaybackState({ isPlaying: true, currentTime: lastKnownVkTime, playbackRate: 1 });
+              broadcastPlaybackState({ actionType: "play", isPlaying: true, currentTime: lastKnownVkTime, playbackRate: 1 });
+            });
+
+            vkPlayer.on("resumed", (state) => {
+              vkPlayerReady = true;
+              const wasPlaying = vkLocalPlaying;
+              vkLocalPlaying = true;
+              const cur = Number(state?.time);
+              if (isFinite(cur)) lastKnownVkTime = cur;
+              const dur = Number(state?.duration);
+              if (isFinite(dur) && dur > 0) vkDuration = dur;
+              lastVkTimeUpdateAt = Date.now();
+              updateCustomPlayerBarUI();
+
+              if (Date.now() < suppressOutgoingUntil || wasPlaying) return;
+              broadcastPlaybackState({ actionType: "play", isPlaying: true, currentTime: lastKnownVkTime, playbackRate: 1 });
+            });
+
+            vkPlayer.on("paused", (state) => {
+              vkPlayerReady = true;
+              const wasPlaying = vkLocalPlaying;
+              vkLocalPlaying = false;
+              const cur = Number(state?.time);
+              if (isFinite(cur)) lastKnownVkTime = cur;
+              const dur = Number(state?.duration);
+              if (isFinite(dur) && dur > 0) vkDuration = dur;
+              lastVkTimeUpdateAt = Date.now();
+              updateCustomPlayerBarUI();
+
+              if (Date.now() < suppressOutgoingUntil || !wasPlaying) return;
+              broadcastPlaybackState({ actionType: "pause", isPlaying: false, currentTime: lastKnownVkTime, playbackRate: 1 });
             });
 
             vkPlayer.on("resumed", (state) => {
@@ -2421,8 +2521,8 @@
                 const expectedAdvance = state === 1 ? 0.65 * (ytPlayer.getPlaybackRate() || 1) : 0;
                 const diff = Math.abs(nowT - (lastKnownYtTime + expectedAdvance));
                 if (diff > 2.2) {
-                  suppressOutgoingUntil = Date.now() + 1200;
                   broadcastPlaybackState({
+                    actionType: "seek",
                     isPlaying: state === 1,
                     currentTime: nowT,
                     playbackRate: ytPlayer.getPlaybackRate() || 1
@@ -2444,11 +2544,9 @@
             lastKnownYtTime = curTime;
 
             if (state === window.YT.PlayerState.PLAYING) {
-              suppressOutgoingUntil = Date.now() + 1000;
-              broadcastPlaybackState({ isPlaying: true, currentTime: curTime, playbackRate: rate });
+              broadcastPlaybackState({ actionType: "play", isPlaying: true, currentTime: curTime, playbackRate: rate });
             } else if (state === window.YT.PlayerState.PAUSED) {
-              suppressOutgoingUntil = Date.now() + 1000;
-              broadcastPlaybackState({ isPlaying: false, currentTime: curTime, playbackRate: rate });
+              broadcastPlaybackState({ actionType: "pause", isPlaying: false, currentTime: curTime, playbackRate: rate });
             } else if (state === window.YT.PlayerState.ENDED) {
               playNextFromQueue();
             }
@@ -2514,6 +2612,7 @@
     html5Video.addEventListener("play", () => {
       if (activeMediaType !== "html5" || Date.now() < suppressOutgoingUntil) return;
       broadcastPlaybackState({
+        actionType: "play",
         isPlaying: true,
         currentTime: html5Video.currentTime,
         playbackRate: html5Video.playbackRate || 1
@@ -2523,6 +2622,7 @@
     html5Video.addEventListener("pause", () => {
       if (activeMediaType !== "html5" || Date.now() < suppressOutgoingUntil || html5Video.ended) return;
       broadcastPlaybackState({
+        actionType: "pause",
         isPlaying: false,
         currentTime: html5Video.currentTime,
         playbackRate: html5Video.playbackRate || 1
@@ -2532,6 +2632,17 @@
     html5Video.addEventListener("seeked", () => {
       if (activeMediaType !== "html5" || Date.now() < suppressOutgoingUntil) return;
       broadcastPlaybackState({
+        actionType: "seek",
+        isPlaying: !html5Video.paused,
+        currentTime: html5Video.currentTime,
+        playbackRate: html5Video.playbackRate || 1
+      });
+    });
+
+    html5Video.addEventListener("ratechange", () => {
+      if (activeMediaType !== "html5" || Date.now() < suppressOutgoingUntil) return;
+      broadcastPlaybackState({
+        actionType: "rate",
         isPlaying: !html5Video.paused,
         currentTime: html5Video.currentTime,
         playbackRate: html5Video.playbackRate || 1
@@ -2569,7 +2680,7 @@
       if (!state) return 0;
       const base = Number(state.currentTime) || 0;
       if (!state.isPlaying || !state.updatedAt) return base;
-      const elapsedSec = Math.max(0, (Date.now() - Number(state.updatedAt)) / 1000);
+      const elapsedSec = Math.max(0, (getServerNow() - Number(state.updatedAt)) / 1000);
       const rate = Number(state.playbackRate) || 1;
       return base + elapsedSec * rate;
     }
@@ -2577,13 +2688,14 @@
     async function broadcastPlaybackState(partial) {
       if (!activeRoomId || !currentUser) return;
       const actionNonce = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const serverNow = getServerNow();
       lastAppliedActionNonce = actionNonce;
       lastRemoteState = {
         ...(lastRemoteState || {}),
         ...partial,
         actionNonce,
         updatedByUid: currentUser.uid,
-        updatedAt: Date.now(),
+        updatedAt: serverNow,
         updatedBy: getActiveNickname()
       };
       updateCustomPlayerBarUI();
@@ -2592,7 +2704,7 @@
           ...partial,
           actionNonce,
           updatedByUid: currentUser.uid,
-          updatedAt: Date.now(),
+          updatedAt: serverNow,
           updatedBy: getActiveNickname()
         });
       } catch (err) {
@@ -2640,6 +2752,7 @@
 
       const targetTime = computeExpectedTime(data);
       const shouldPlay = Boolean(data.isPlaying);
+      const actionType = data.actionType || "";
 
       // Если загружено новое видео
       if (parsed.key !== activeMediaKey) {
@@ -2669,22 +2782,44 @@
         const localState = ytPlayer.getPlayerState();
         const drift = Math.abs(localTime - targetTime);
 
-        if (drift > 1.5) {
-          ytPlayer.seekTo(targetTime, true);
-          lastKnownYtTime = targetTime;
-        }
         if (data.playbackRate && ytPlayer.getPlaybackRate() !== data.playbackRate) {
           ytPlayer.setPlaybackRate(data.playbackRate);
         }
-        if (shouldPlay && localState !== 1 && localState !== 3) {
-          ytPlayer.playVideo();
-        } else if (!shouldPlay && localState === 1) {
-          ytPlayer.pauseVideo();
+
+        if (shouldPlay) {
+          if (actionType === "seek" || drift > 1.0) {
+            ytPlayer.seekTo(targetTime, true);
+            lastKnownYtTime = targetTime;
+          }
+          if (localState !== 1 && localState !== 3) {
+            ytPlayer.playVideo();
+          }
+        } else {
+          // Вызываем паузу даже если плеер в состоянии буферизации (3) или запуска (-1)
+          if (localState !== 2 && localState !== 0) {
+            ytPlayer.pauseVideo();
+          }
+          if (actionType === "seek" || drift > 1.2) {
+            ytPlayer.seekTo(targetTime, true);
+            lastKnownYtTime = targetTime;
+            // Повторно фиксируем паузу после seekTo, чтобы YouTube не запустился сам
+            setTimeout(() => {
+              if (activeMediaType === "youtube" && ytPlayer && ytPlayerReady && lastRemoteState && !lastRemoteState.isPlaying) {
+                try {
+                  if (ytPlayer.getPlayerState() !== 2) {
+                    ytPlayer.pauseVideo();
+                  }
+                } catch {
+                  // Игнорируем
+                }
+              }
+            }, 220);
+          }
         }
       } else if (parsed.type === "html5") {
         suppressOutgoingUntil = Date.now() + 1400;
         const drift = Math.abs(html5Video.currentTime - targetTime);
-        if (drift > 1.5 && isFinite(targetTime)) {
+        if ((actionType === "seek" || drift > 1.0) && isFinite(targetTime)) {
           html5Video.currentTime = targetTime;
         }
         if (data.playbackRate && html5Video.playbackRate !== data.playbackRate) {
@@ -2701,17 +2836,38 @@
       } else if (parsed.type === "vk" && vkPlayer && vkPlayerReady) {
         suppressOutgoingUntil = Date.now() + 2200;
         const drift = Math.abs(lastKnownVkTime - targetTime);
-        if (drift > 2.2 && typeof vkPlayer.seek === "function") {
-          vkPlayer.seek(targetTime);
-          lastKnownVkTime = targetTime;
-          lastVkTimeUpdateAt = Date.now();
-        }
-        if (shouldPlay && !vkLocalPlaying && typeof vkPlayer.play === "function") {
-          vkPlayer.play();
-          vkLocalPlaying = true;
-        } else if (!shouldPlay && vkLocalPlaying && typeof vkPlayer.pause === "function") {
-          vkPlayer.pause();
-          vkLocalPlaying = false;
+
+        if (shouldPlay) {
+          if ((actionType === "seek" || drift > 2.0) && typeof vkPlayer.seek === "function") {
+            vkPlayer.seek(targetTime);
+            lastKnownVkTime = targetTime;
+            lastVkTimeUpdateAt = Date.now();
+          }
+          if (typeof vkPlayer.play === "function") {
+            vkPlayer.play();
+            vkLocalPlaying = true;
+          }
+        } else {
+          // Надёжная пауза VK без лишнего seek, чтобы видео не мигало и не возобновлялось
+          if (typeof vkPlayer.pause === "function") {
+            vkPlayer.pause();
+            vkLocalPlaying = false;
+          }
+          if ((actionType === "seek" || drift > 4.0) && typeof vkPlayer.seek === "function") {
+            vkPlayer.seek(targetTime);
+            lastKnownVkTime = targetTime;
+            lastVkTimeUpdateAt = Date.now();
+            setTimeout(() => {
+              if (activeMediaType === "vk" && vkPlayer && vkPlayerReady && lastRemoteState && !lastRemoteState.isPlaying) {
+                try {
+                  vkPlayer.pause();
+                  vkLocalPlaying = false;
+                } catch {
+                  // Игнорируем
+                }
+              }
+            }, 380);
+          }
         }
       }
 
@@ -2802,12 +2958,13 @@
 
       await updateDoc(roomDocRef(activeRoomId), {
         videoUrl: parsed.rawUrl,
+        actionType: "load",
         isPlaying: true,
         currentTime: 0,
         playbackRate: 1,
         actionNonce,
         updatedByUid: currentUser.uid,
-        updatedAt: Date.now(),
+        updatedAt: getServerNow(),
         updatedBy: nick
       });
 
@@ -3342,8 +3499,14 @@
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && isPseudoFullscreen) {
-        exitPseudoFullscreen();
+      if (e.key === "Escape") {
+        if (!inviteNicknameModal.classList.contains("hidden")) {
+          closeInviteNicknameModal();
+          return;
+        }
+        if (isPseudoFullscreen) {
+          exitPseudoFullscreen();
+        }
       }
     });
 
@@ -3354,6 +3517,22 @@
     // ============================================================
     // 13. ОБРАБОТЧИКИ СОБЫТИЙ ИНТЕРФЕЙСА
     // ============================================================
+    function closeInviteNicknameModal() {
+      pendingInviteRoomCode = null;
+      inviteNicknameModal.classList.add("hidden");
+      roomCodeInput.value = "";
+      updateUrlWithRoom(null);
+      lobbyStatusText.textContent = "Создайте комнату или введите код друга.";
+    }
+
+    closeInviteModalBtn.addEventListener("click", closeInviteNicknameModal);
+
+    inviteNicknameModal.addEventListener("click", (e) => {
+      if (e.target === inviteNicknameModal) {
+        closeInviteNicknameModal();
+      }
+    });
+
     inviteNicknameForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const chosenNick = inviteNicknameInput.value.trim();
@@ -3439,6 +3618,7 @@
       suppressOutgoingUntil = Date.now() + 2000;
       applyLocalPlaybackCommand(nextPlay, null, rate);
       await broadcastPlaybackState({
+        actionType: nextPlay ? "play" : "pause",
         isPlaying: nextPlay,
         currentTime: cur,
         playbackRate: rate
@@ -3455,6 +3635,7 @@
       suppressOutgoingUntil = Date.now() + 2200;
       applyLocalPlaybackCommand(isPlaying, target, rate);
       await broadcastPlaybackState({
+        actionType: "seek",
         isPlaying,
         currentTime: target,
         playbackRate: rate
@@ -3471,6 +3652,7 @@
       suppressOutgoingUntil = Date.now() + 2200;
       applyLocalPlaybackCommand(isPlaying, target, rate);
       await broadcastPlaybackState({
+        actionType: "seek",
         isPlaying,
         currentTime: target,
         playbackRate: rate
@@ -3495,6 +3677,7 @@
       suppressOutgoingUntil = Date.now() + 1800;
       applyLocalPlaybackCommand(isPlaying, null, rate);
       await broadcastPlaybackState({
+        actionType: "rate",
         isPlaying,
         currentTime: cur,
         playbackRate: rate
@@ -3524,6 +3707,7 @@
       suppressOutgoingUntil = Date.now() + 2400;
       applyLocalPlaybackCommand(isPlaying, target, rate);
       await broadcastPlaybackState({
+        actionType: "seek",
         isPlaying,
         currentTime: target,
         playbackRate: rate
@@ -3598,6 +3782,9 @@
       if (!user) return;
       currentUser = user;
       lobbyStatusText.textContent = "Создайте комнату или введите код друга.";
+
+      // Синхронизируем локальные часы с сервером Firebase
+      await syncServerClock(user.uid);
 
       // Загружаем сохранённый профиль пользователя (никнейм и тему)
       try {
