@@ -1127,7 +1127,9 @@
 
     let vkPlayer = null;
     let vkPlayerReady = false;
+    let vkLocalPlaying = false;
     let lastKnownVkTime = 0;
+    let lastVkTimeUpdateAt = 0;
 
     let hlsInstance = null;
     let activeMediaType = null;
@@ -1884,7 +1886,9 @@
 
       vkPlayer = null;
       vkPlayerReady = false;
+      vkLocalPlaying = false;
       lastKnownVkTime = 0;
+      lastVkTimeUpdateAt = 0;
 
       genericIframe.src = "about:blank";
       activeMediaKey = null;
@@ -1898,8 +1902,9 @@
       activeMediaType = "vk";
       activeMediaKey = `vk:${embedUrl}`;
       lastKnownVkTime = targetTime;
+      vkLocalPlaying = shouldPlay;
 
-      suppressOutgoingUntil = Date.now() + 2500;
+      suppressOutgoingUntil = Date.now() + 3200;
 
       const onIframeLoaded = () => {
         genericIframe.removeEventListener("load", onIframeLoaded);
@@ -1908,52 +1913,72 @@
         if (window.VK && typeof window.VK.VideoPlayer === "function") {
           try {
             vkPlayer = window.VK.VideoPlayer(genericIframe);
+            let initialSyncApplied = false;
 
             const applyInitialVkSync = () => {
+              if (initialSyncApplied || activeMediaType !== "vk" || !vkPlayer) return;
+              initialSyncApplied = true;
               vkPlayerReady = true;
-              suppressOutgoingUntil = Date.now() + 2000;
-              if (targetTime > 0.5 && typeof vkPlayer.seek === "function") {
+              suppressOutgoingUntil = Date.now() + 2600;
+
+              if (targetTime > 1.5 && typeof vkPlayer.seek === "function") {
                 vkPlayer.seek(targetTime);
+                lastKnownVkTime = targetTime;
               }
-              if (shouldPlay && typeof vkPlayer.play === "function") {
+              if (shouldPlay && !vkLocalPlaying && typeof vkPlayer.play === "function") {
                 vkPlayer.play();
+                vkLocalPlaying = true;
               } else if (!shouldPlay && typeof vkPlayer.pause === "function") {
                 vkPlayer.pause();
+                vkLocalPlaying = false;
               }
             };
 
             vkPlayer.on("inited", applyInitialVkSync);
             setTimeout(() => {
-              if (!vkPlayerReady && vkPlayer && activeMediaType === "vk") {
+              if (!initialSyncApplied && vkPlayer && activeMediaType === "vk") {
                 applyInitialVkSync();
               }
-            }, 1200);
+            }, 1500);
 
             vkPlayer.on("started", (state) => {
               vkPlayerReady = true;
-              const cur = Number(state?.time) || lastKnownVkTime || 0;
-              lastKnownVkTime = cur;
+              vkLocalPlaying = true;
+              const cur = Number(state?.time);
+              if (isFinite(cur)) {
+                lastKnownVkTime = cur;
+                lastVkTimeUpdateAt = Date.now();
+              }
               if (Date.now() < suppressOutgoingUntil) return;
-              broadcastPlaybackState({ isPlaying: true, currentTime: cur, playbackRate: 1 });
+              broadcastPlaybackState({ isPlaying: true, currentTime: lastKnownVkTime, playbackRate: 1 });
             });
 
             vkPlayer.on("resumed", (state) => {
               vkPlayerReady = true;
-              const cur = Number(state?.time) || lastKnownVkTime || 0;
-              lastKnownVkTime = cur;
+              vkLocalPlaying = true;
+              const cur = Number(state?.time);
+              if (isFinite(cur)) {
+                lastKnownVkTime = cur;
+                lastVkTimeUpdateAt = Date.now();
+              }
               if (Date.now() < suppressOutgoingUntil) return;
-              broadcastPlaybackState({ isPlaying: true, currentTime: cur, playbackRate: 1 });
+              broadcastPlaybackState({ isPlaying: true, currentTime: lastKnownVkTime, playbackRate: 1 });
             });
 
             vkPlayer.on("paused", (state) => {
               vkPlayerReady = true;
-              const cur = Number(state?.time) || lastKnownVkTime || 0;
-              lastKnownVkTime = cur;
+              vkLocalPlaying = false;
+              const cur = Number(state?.time);
+              if (isFinite(cur)) {
+                lastKnownVkTime = cur;
+                lastVkTimeUpdateAt = Date.now();
+              }
               if (Date.now() < suppressOutgoingUntil) return;
-              broadcastPlaybackState({ isPlaying: false, currentTime: cur, playbackRate: 1 });
+              broadcastPlaybackState({ isPlaying: false, currentTime: lastKnownVkTime, playbackRate: 1 });
             });
 
             vkPlayer.on("ended", () => {
+              vkLocalPlaying = false;
               if (Date.now() < suppressOutgoingUntil) return;
               playNextFromQueue();
             });
@@ -1961,19 +1986,26 @@
             vkPlayer.on("timeupdate", (state) => {
               const cur = Number(state?.time);
               if (!isFinite(cur)) return;
-              if (Date.now() >= suppressOutgoingUntil && vkPlayerReady) {
-                const jump = Math.abs(cur - lastKnownVkTime);
-                // Если пользователь вручную перемотал ползунок в VK плеере (скачок > 2.2 сек)
-                if (jump > 2.2) {
-                  const playingNow = lastRemoteState ? Boolean(lastRemoteState.isPlaying) : true;
+              const now = Date.now();
+              const prevTime = lastKnownVkTime;
+              const prevAt = lastVkTimeUpdateAt;
+              lastKnownVkTime = cur;
+              lastVkTimeUpdateAt = now;
+
+              if (now >= suppressOutgoingUntil && vkPlayerReady && prevAt > 0) {
+                const elapsedWall = (now - prevAt) / 1000;
+                const expectedCur = vkLocalPlaying ? prevTime + elapsedWall : prevTime;
+                const jump = Math.abs(cur - expectedCur);
+                // Ручная перемотка пользователем в VK плеере (скачок > 2.5 сек)
+                if (jump > 2.5) {
+                  suppressOutgoingUntil = now + 1200;
                   broadcastPlaybackState({
-                    isPlaying: playingNow,
+                    isPlaying: vkLocalPlaying,
                     currentTime: cur,
                     playbackRate: 1
                   });
                 }
               }
-              lastKnownVkTime = cur;
             });
           } catch (err) {
             console.error("Ошибка инициализации VK VideoPlayer API:", err);
@@ -2241,6 +2273,7 @@
         await updateDoc(roomDocRef(activeRoomId), {
           ...partial,
           actionNonce,
+          updatedByUid: currentUser.uid,
           updatedAt: Date.now(),
           updatedBy: getActiveNickname()
         });
@@ -2252,6 +2285,7 @@
     function applyRemoteRoomState(data) {
       if (!data) return;
       const isDuplicateAction = Boolean(data.actionNonce && data.actionNonce === lastAppliedActionNonce);
+      const isOwnEcho = Boolean(currentUser && data.updatedByUid && data.updatedByUid === currentUser.uid);
       if (data.actionNonce) {
         lastAppliedActionNonce = data.actionNonce;
       }
@@ -2301,16 +2335,17 @@
         return;
       }
 
-      if (isDuplicateAction) return;
+      // Не применяем повторно свои же команды (убирает откат и дёрганье плеера)
+      if (isDuplicateAction || isOwnEcho) return;
 
       // Если то же самое видео — синхронизируем паузу, перемотку и скорость
       if (parsed.type === "youtube" && ytPlayer && ytPlayerReady) {
-        suppressOutgoingUntil = Date.now() + 1400;
+        suppressOutgoingUntil = Date.now() + 1500;
         const localTime = ytPlayer.getCurrentTime();
         const localState = ytPlayer.getPlayerState();
         const drift = Math.abs(localTime - targetTime);
 
-        if (drift > 1.4) {
+        if (drift > 1.5) {
           ytPlayer.seekTo(targetTime, true);
           lastKnownYtTime = targetTime;
         }
@@ -2323,9 +2358,9 @@
           ytPlayer.pauseVideo();
         }
       } else if (parsed.type === "html5") {
-        suppressOutgoingUntil = Date.now() + 1400;
+        suppressOutgoingUntil = Date.now() + 1500;
         const drift = Math.abs(html5Video.currentTime - targetTime);
-        if (drift > 1.4 && isFinite(targetTime)) {
+        if (drift > 1.5 && isFinite(targetTime)) {
           html5Video.currentTime = targetTime;
         }
         if (data.playbackRate && html5Video.playbackRate !== data.playbackRate) {
@@ -2340,16 +2375,19 @@
           html5Video.pause();
         }
       } else if (parsed.type === "vk" && vkPlayer && vkPlayerReady) {
-        suppressOutgoingUntil = Date.now() + 1600;
+        suppressOutgoingUntil = Date.now() + 2400;
         const drift = Math.abs(lastKnownVkTime - targetTime);
-        if (drift > 1.8 && typeof vkPlayer.seek === "function") {
+        if (drift > 2.2 && typeof vkPlayer.seek === "function") {
           vkPlayer.seek(targetTime);
           lastKnownVkTime = targetTime;
         }
-        if (shouldPlay && typeof vkPlayer.play === "function") {
+        // Вызываем play/pause в VK только при реальной смене состояния, чтобы плеер не мигал
+        if (shouldPlay && !vkLocalPlaying && typeof vkPlayer.play === "function") {
           vkPlayer.play();
-        } else if (!shouldPlay && typeof vkPlayer.pause === "function") {
+          vkLocalPlaying = true;
+        } else if (!shouldPlay && vkLocalPlaying && typeof vkPlayer.pause === "function") {
           vkPlayer.pause();
+          vkLocalPlaying = false;
         }
       }
     }
@@ -2375,33 +2413,37 @@
         }
       }, 10000);
 
-      // Фоновая автокоррекция рассинхрона каждые 2.5 секунды
+      // Фоновая автокоррекция рассинхрона каждые 3 секунды
       driftCheckInterval = setInterval(() => {
         if (!lastRemoteState || !lastRemoteState.videoUrl || Date.now() < suppressOutgoingUntil) return;
+        if (!lastRemoteState.isPlaying) return;
         const expected = computeExpectedTime(lastRemoteState);
 
         if (activeMediaType === "youtube" && ytPlayer && ytPlayerReady) {
           try {
+            if (ytPlayer.getPlayerState() !== 1) return;
             const drift = Math.abs(ytPlayer.getCurrentTime() - expected);
-            if (drift > 1.8) {
-              suppressOutgoingUntil = Date.now() + 1200;
+            if (drift > 2.2) {
+              suppressOutgoingUntil = Date.now() + 1400;
               ytPlayer.seekTo(expected, true);
               lastKnownYtTime = expected;
             }
           } catch {
             // Игнорируем
           }
-        } else if (activeMediaType === "html5" && !html5Video.seeking) {
+        } else if (activeMediaType === "html5" && !html5Video.seeking && !html5Video.paused) {
           const drift = Math.abs(html5Video.currentTime - expected);
-          if (drift > 1.8 && isFinite(expected)) {
-            suppressOutgoingUntil = Date.now() + 1200;
+          if (drift > 2.2 && isFinite(expected)) {
+            suppressOutgoingUntil = Date.now() + 1400;
             html5Video.currentTime = expected;
           }
-        } else if (activeMediaType === "vk" && vkPlayer && vkPlayerReady) {
+        } else if (activeMediaType === "vk" && vkPlayer && vkPlayerReady && vkLocalPlaying) {
           try {
+            // Корректируем только если VK реально играет и недавно присылал timeupdate
+            if (Date.now() - lastVkTimeUpdateAt > 2000) return;
             const drift = Math.abs(lastKnownVkTime - expected);
-            if (drift > 2.2 && typeof vkPlayer.seek === "function") {
-              suppressOutgoingUntil = Date.now() + 1400;
+            if (drift > 3.2 && typeof vkPlayer.seek === "function") {
+              suppressOutgoingUntil = Date.now() + 2200;
               vkPlayer.seek(expected);
               lastKnownVkTime = expected;
             }
@@ -2409,7 +2451,7 @@
             // Игнорируем
           }
         }
-      }, 2500);
+      }, 3000);
     }
 
     function stopSyncIntervals() {
@@ -2434,28 +2476,18 @@
       const nick = getActiveNickname();
       const actionNonce = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       lastAppliedActionNonce = actionNonce;
-      suppressOutgoingUntil = Date.now() + 2000;
+      suppressOutgoingUntil = Date.now() + 2400;
 
       await updateDoc(roomDocRef(activeRoomId), {
         videoUrl: parsed.rawUrl,
-        lastVideoLabel: parsed.label,
         isPlaying: true,
         currentTime: 0,
         playbackRate: 1,
         actionNonce,
+        updatedByUid: currentUser.uid,
         updatedAt: Date.now(),
         updatedBy: nick
       });
-
-      await setDoc(
-        userSavedRoomDocRef(currentUser.uid, activeRoomId),
-        {
-          roomId: activeRoomId,
-          lastVideoLabel: parsed.label,
-          lastVisitedAt: Date.now()
-        },
-        { merge: true }
-      ).catch(() => {});
 
       await sendSystemChatMessage(`${nick} загрузил(а) новое видео: ${parsed.label}`);
     }
@@ -2617,7 +2649,7 @@
     }
 
     // ============================================================
-    // 11. ВХОД В КОМНАТУ И ВЫХОД ИЗ НЕЁ
+    // 11. ВХОД В КОМНАТУ, ВЫХОД И СПИСОК КОМНАТ ПОЛЬЗОВАТЕЛЯ
     // ============================================================
     function cleanupRoomListeners() {
       if (roomUnsubscribe) {
@@ -2639,6 +2671,77 @@
       stopSyncIntervals();
     }
 
+    function subscribeToUserSavedRooms(uid) {
+      if (savedRoomsUnsubscribe) {
+        savedRoomsUnsubscribe();
+        savedRoomsUnsubscribe = null;
+      }
+      savedRoomsUnsubscribe = onSnapshot(userSavedRoomsColRef(uid), (snap) => {
+        const rooms = [];
+        snap.forEach((docSnap) => rooms.push({ id: docSnap.id, ...docSnap.data() }));
+        rooms.sort((a, b) => (Number(b.lastVisitedAt) || 0) - (Number(a.lastVisitedAt) || 0));
+
+        savedRoomsCount.textContent = String(rooms.length);
+        savedRoomsList.innerHTML = "";
+
+        if (rooms.length === 0) {
+          savedRoomsSection.classList.add("hidden");
+          return;
+        }
+
+        savedRoomsSection.classList.remove("hidden");
+        rooms.forEach((roomItem) => {
+          const rCode = roomItem.roomId || roomItem.id;
+          const displayTitle = roomItem.roomName || `Комната ${rCode}`;
+          const row = document.createElement("div");
+          row.className = "p-3 rounded-xl bg-[var(--chat-msg-bg)] border border-[var(--border-subtle)] flex items-center justify-between gap-2.5";
+          row.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-bold text-[var(--text-primary)] truncate">${escapeHtml(displayTitle)}</p>
+              <p class="text-[11px] text-[var(--text-secondary)] truncate">
+                ${roomItem.isOwner ? "Вы создали" : "Вы участник"} · ${formatClockTime(roomItem.lastVisitedAt)}
+              </p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-action="enter" class="btn-primary px-3 py-1.5 rounded-lg text-xs cursor-pointer">
+                Войти
+              </button>
+              <button type="button" data-action="delete" title="Удалить комнату" class="btn-danger px-2.5 py-1.5 rounded-lg text-xs cursor-pointer">
+                🗑
+              </button>
+            </div>
+          `;
+
+          row.querySelector('[data-action="enter"]').addEventListener("click", async () => {
+            try {
+              const snapRoom = await getDoc(roomDocRef(rCode));
+              if (!snapRoom.exists()) {
+                await deleteDoc(userSavedRoomDocRef(uid, rCode));
+                lobbyStatusText.textContent = "Эта комната уже была удалена.";
+                return;
+              }
+              await enterRoom(rCode, false, snapRoom.data().roomName || displayTitle);
+            } catch (err) {
+              lobbyStatusText.textContent = `Ошибка входа: ${err.code || err.message}`;
+            }
+          });
+
+          row.querySelector('[data-action="delete"]').addEventListener("click", async () => {
+            try {
+              await deleteDoc(userSavedRoomDocRef(uid, rCode));
+              if (roomItem.isOwner) {
+                await deleteDoc(roomDocRef(rCode));
+              }
+            } catch (err) {
+              lobbyStatusText.textContent = `Ошибка удаления: ${err.code || err.message}`;
+            }
+          });
+
+          savedRoomsList.appendChild(row);
+        });
+      });
+    }
+
     async function enterRoom(roomId, isNewRoom, customRoomName = "") {
       cleanupRoomListeners();
       destroyCurrentPlayers();
@@ -2646,43 +2749,26 @@
       emptyPlayerState.classList.remove("hidden");
 
       const nick = getActiveNickname();
+      await saveUserNicknameProfile(nick);
       activeRoomId = roomId;
+      lastAppliedActionNonce = null;
 
-      if (nicknameInput.value.trim()) {
-        await saveUserNicknameProfile(nicknameInput.value.trim());
-      }
-
-      let resolvedRoomName = String(customRoomName || "").trim().slice(0, 40);
+      const resolvedRoomName = String(customRoomName || "").trim().slice(0, 40) || `Комната ${roomId}`;
 
       if (isNewRoom) {
-        if (!resolvedRoomName) {
-          resolvedRoomName = `Комната ${roomId}`;
-        }
         await setDoc(roomDocRef(roomId), {
           roomId,
           roomName: resolvedRoomName,
           createdBy: currentUser.uid,
           createdAt: Date.now(),
           videoUrl: "",
-          lastVideoLabel: "",
           isPlaying: false,
           currentTime: 0,
           playbackRate: 1,
+          updatedByUid: currentUser.uid,
           updatedAt: Date.now(),
           updatedBy: nick
         });
-      } else if (!resolvedRoomName) {
-        try {
-          const existingSnap = await getDoc(roomDocRef(roomId));
-          if (existingSnap.exists() && existingSnap.data().roomName) {
-            resolvedRoomName = existingSnap.data().roomName;
-          }
-        } catch {
-          // Игнорируем ошибку чтения названия
-        }
-        if (!resolvedRoomName) {
-          resolvedRoomName = `Комната ${roomId}`;
-        }
       }
 
       await setDoc(
@@ -2694,7 +2780,7 @@
           lastVisitedAt: Date.now()
         },
         { merge: true }
-      ).catch(() => {});
+      );
 
       await setDoc(memberDocRef(roomId, currentUser.uid), {
         uid: currentUser.uid,
@@ -2710,163 +2796,39 @@
       roomHeaderControls.classList.add("flex");
       updateUrlWithRoom(roomId);
 
-      // Подписка на состояние плеера комнаты
-      roomUnsubscribe = onSnapshot(
-        roomDocRef(roomId),
-        (snap) => {
-          if (!snap.exists()) {
-            leaveRoom();
-            lobbyStatusText.textContent = `Комната ${roomId} была удалена.`;
-            return;
-          }
-          applyRemoteRoomState(snap.data());
-        },
-        (err) => {
-          console.error("Ошибка подписки на комнату:", err);
-        }
-      );
+      roomUnsubscribe = onSnapshot(roomDocRef(roomId), (snap) => {
+        if (!snap.exists()) return;
+        applyRemoteRoomState(snap.data());
+      });
 
-      // Подписка на сообщения чата (сортируем в памяти без составных индексов)
-      chatUnsubscribe = onSnapshot(
-        chatColRef(roomId),
-        (snap) => {
-          const msgs = [];
-          snap.forEach((docSnap) => msgs.push({ id: docSnap.id, ...docSnap.data() }));
-          msgs.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
-          renderChatMessages(msgs.slice(-150));
-        },
-        (err) => {
-          console.error("Ошибка подписки на чат:", err);
-        }
-      );
+      chatUnsubscribe = onSnapshot(chatColRef(roomId), (snap) => {
+        const msgs = [];
+        snap.forEach((docSnap) => msgs.push({ id: docSnap.id, ...docSnap.data() }));
+        msgs.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+        renderChatMessages(msgs.slice(-150));
+      });
 
-      // Подписка на очередь видео
-      queueUnsubscribe = onSnapshot(
-        queueColRef(roomId),
-        (snap) => {
-          const items = [];
-          snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() }));
-          items.sort((a, b) => (Number(a.addedAt) || 0) - (Number(b.addedAt) || 0));
-          renderQueueList(items);
-        },
-        (err) => {
-          console.error("Ошибка подписки на очередь:", err);
-        }
-      );
+      queueUnsubscribe = onSnapshot(queueColRef(roomId), (snap) => {
+        const items = [];
+        snap.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() }));
+        items.sort((a, b) => (Number(a.addedAt) || 0) - (Number(b.addedAt) || 0));
+        renderQueueList(items);
+      });
 
-      // Подписка на список участников
-      membersUnsubscribe = onSnapshot(
-        membersColRef(roomId),
-        (snap) => {
-          const members = [];
-          snap.forEach((docSnap) => members.push({ id: docSnap.id, ...docSnap.data() }));
-          members.sort((a, b) => (Number(a.lastSeen) || 0) - (Number(b.lastSeen) || 0));
-          renderMembersList(members);
-        },
-        (err) => {
-          console.error("Ошибка подписки на участников:", err);
-        }
-      );
+      membersUnsubscribe = onSnapshot(membersColRef(roomId), (snap) => {
+        const members = [];
+        snap.forEach((docSnap) => members.push({ id: docSnap.id, ...docSnap.data() }));
+        members.sort((a, b) => (Number(a.lastSeen) || 0) - (Number(b.lastSeen) || 0));
+        renderMembersList(members);
+      });
 
       startSyncIntervals();
 
       if (isNewRoom) {
-        await sendSystemChatMessage(`Комната «${resolvedRoomName}» (${roomId}) создана пользователем ${nick}`);
+        await sendSystemChatMessage(`Комната «${resolvedRoomName}» создана пользователем ${nick}`);
       } else {
-        await sendSystemChatMessage(`${nick} присоединился(ась) к комнате «${resolvedRoomName}»`);
+        await sendSystemChatMessage(`${nick} присоединился(ась) к комнате`);
       }
-    }
-
-    async function deleteRoomCompletelyOrFromList(roomItem) {
-      if (!currentUser || !roomItem || !roomItem.roomId) return;
-      const targetCode = roomItem.roomId;
-      try {
-        await deleteDoc(userSavedRoomDocRef(currentUser.uid, targetCode));
-        const snap = await getDoc(roomDocRef(targetCode));
-        if (snap.exists() && snap.data().createdBy === currentUser.uid) {
-          await deleteDoc(roomDocRef(targetCode));
-        }
-      } catch (err) {
-        console.error("Ошибка удаления комнаты:", err);
-      }
-    }
-
-    function renderSavedRoomsList(items) {
-      if (!items || items.length === 0) {
-        savedRoomsSection.classList.add("hidden");
-        savedRoomsList.innerHTML = "";
-        return;
-      }
-
-      savedRoomsSection.classList.remove("hidden");
-      savedRoomsCount.textContent = String(items.length);
-      savedRoomsList.innerHTML = "";
-
-      items.forEach((item) => {
-        const row = document.createElement("div");
-        row.className = "p-3 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] flex items-center justify-between gap-2.5";
-        const displayTitle = item.roomName ? escapeHtml(item.roomName) : escapeHtml(item.roomId);
-        const subtitle = item.lastVideoLabel
-          ? escapeHtml(item.lastVideoLabel)
-          : (item.isOwner ? "Созданная вами комната" : "Комната по приглашению");
-
-        row.innerHTML = `
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-              <span class="font-bold text-sm text-[var(--accent)] truncate">${displayTitle}</span>
-              ${item.isOwner ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--accent-soft)] text-[var(--accent)] shrink-0">МОЯ</span>' : ""}
-            </div>
-            <p class="text-xs text-[var(--text-secondary)] truncate mt-0.5">${subtitle}</p>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" data-action="rejoin" class="btn-primary px-3 py-1.5 rounded-lg text-xs cursor-pointer">
-              Войти
-            </button>
-            <button type="button" data-action="delete" aria-label="Удалить комнату" class="btn-danger px-2.5 py-1.5 rounded-lg text-xs cursor-pointer">
-              🗑
-            </button>
-          </div>
-        `;
-
-        row.querySelector('[data-action="rejoin"]').addEventListener("click", async () => {
-          try {
-            const snap = await getDoc(roomDocRef(item.roomId));
-            if (!snap.exists()) {
-              await deleteDoc(userSavedRoomDocRef(currentUser.uid, item.roomId));
-              lobbyStatusText.textContent = `Комната «${item.roomName || item.roomId}» больше не существует.`;
-              return;
-            }
-            await enterRoom(item.roomId, false, snap.data().roomName || item.roomName || "");
-          } catch (err) {
-            lobbyStatusText.textContent = `Ошибка входа: ${err.code || err.message}`;
-          }
-        });
-
-        row.querySelector('[data-action="delete"]').addEventListener("click", async () => {
-          await deleteRoomCompletelyOrFromList(item);
-        });
-
-        savedRoomsList.appendChild(row);
-      });
-    }
-
-    function subscribeToUserSavedRooms(uid) {
-      if (savedRoomsUnsubscribe) {
-        savedRoomsUnsubscribe();
-        savedRoomsUnsubscribe = null;
-      }
-      savedRoomsUnsubscribe = onSnapshot(
-        userSavedRoomsColRef(uid),
-        (snap) => {
-          const list = [];
-          snap.forEach((docSnap) => list.push({ id: docSnap.id, ...docSnap.data() }));
-          list.sort((a, b) => (Number(b.lastVisitedAt) || 0) - (Number(a.lastVisitedAt) || 0));
-          renderSavedRoomsList(list);
-        },
-        (err) => {
-          console.error("Ошибка загрузки списка комнат:", err);
-        }
-      );
     }
 
     async function leaveRoom() {
@@ -2884,6 +2846,7 @@
 
       activeRoomId = null;
       lastRemoteState = null;
+      lastAppliedActionNonce = null;
       currentQueueItems = [];
       chatMessagesList.innerHTML = "";
       queueList.innerHTML = "";
@@ -2906,7 +2869,7 @@
             createdAt: Date.now()
           });
         } catch {
-          // Игнорируем ошибки при выходе
+          // Игнорируем
         }
       }
     }
@@ -2926,8 +2889,9 @@
 
     function syncFullscreenButtonState() {
       const nativeEl = getNativeFullscreenElement();
-      playerContainer.classList.toggle("is-native-fullscreen", Boolean(nativeEl));
-      const isFs = Boolean(nativeEl || isPseudoFullscreen);
+      const isNative = Boolean(nativeEl);
+      const isFs = isNative || isPseudoFullscreen;
+      playerContainer.classList.toggle("is-native-fullscreen", isNative);
       fullscreenBtnLabel.textContent = isFs ? "Свернуть" : "На весь экран";
     }
 
@@ -2943,6 +2907,7 @@
         exitPseudoFsBtn.classList.remove("opacity-0", "pointer-events-none");
         exitPseudoFsBtn.classList.add("opacity-100");
       });
+
       pseudoFsHideTimer = setTimeout(() => {
         exitPseudoFsBtn.classList.remove("opacity-100");
         exitPseudoFsBtn.classList.add("opacity-0", "pointer-events-none");
