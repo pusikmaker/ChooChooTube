@@ -1267,7 +1267,7 @@
     const html5PlayerLayer = document.getElementById("html5PlayerLayer");
     const html5Video = document.getElementById("html5Video");
     const genericIframeLayer = document.getElementById("genericIframeLayer");
-    const genericIframe = document.getElementById("genericIframe");
+    let genericIframe = document.getElementById("genericIframe");
     const exitPseudoFsBtn = document.getElementById("exitPseudoFsBtn");
     const ytErrorOverlay = document.getElementById("ytErrorOverlay");
     const retryYtLoadBtn = document.getElementById("retryYtLoadBtn");
@@ -1354,6 +1354,8 @@
     let lastAppliedActionNonce = null;
     let currentQueueItems = [];
     let suppressOutgoingUntil = 0;
+    let suppressSeekDetectUntil = 0;
+    const clientSessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     let serverClockOffsetMs = 0;
     let playerUiInterval = null;
     let isUserScrubbingTimeline = false;
@@ -2348,10 +2350,34 @@
       rutubeDuration = 0;
       lastRutubeTimeUpdateAt = 0;
 
-      genericIframe.src = "about:blank";
+      if (genericIframeLayer) {
+        genericIframeLayer.innerHTML = "";
+      }
+      genericIframe = null;
       activeMediaKey = null;
       activeMediaType = null;
       updateCustomPlayerBarUI();
+    }
+
+    // Создаём чистый <iframe> без старых подписок VK.VideoPlayer и гонок about:blank
+    function createFreshGenericIframe(embedUrl) {
+      genericIframeLayer.innerHTML = "";
+      const iframe = document.createElement("iframe");
+      iframe.id = "genericIframe";
+      iframe.className = "w-full h-full border-0";
+      iframe.setAttribute("frameborder", "0");
+      iframe.setAttribute(
+        "allow",
+        "clipboard-write; autoplay; fullscreen; picture-in-picture; encrypted-media; screen-wake-lock"
+      );
+      iframe.setAttribute("allowfullscreen", "");
+      iframe.setAttribute("webkitallowfullscreen", "");
+      iframe.setAttribute("mozallowfullscreen", "");
+      iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+      iframe.src = embedUrl;
+      genericIframeLayer.appendChild(iframe);
+      genericIframe = iframe;
+      return iframe;
     }
 
     function sendRutubeCommand(type, data = {}) {
@@ -2374,9 +2400,10 @@
       rutubeLocalPlaying = false;
       lastKnownRutubeTime = targetTime;
       lastRutubeTimeUpdateAt = 0;
-      suppressOutgoingUntil = Date.now() + 3000;
+      suppressOutgoingUntil = Date.now() + 2600;
+      suppressSeekDetectUntil = Date.now() + 3500;
 
-      genericIframe.src = embedUrl;
+      createFreshGenericIframe(embedUrl);
     }
 
     // Глобальный обработчик сообщений от RuTube Player JS API (postMessage)
@@ -2393,7 +2420,8 @@
 
       if (msg.type === "player:ready") {
         rutubeReady = true;
-        suppressOutgoingUntil = Date.now() + 2500;
+        suppressOutgoingUntil = Date.now() + 2000;
+        suppressSeekDetectUntil = Date.now() + 3000;
         const targetTime = lastRemoteState ? computeExpectedTime(lastRemoteState) : 0;
         const shouldPlay = Boolean(lastRemoteState?.isPlaying);
         if (targetTime > 1.5) {
@@ -2419,13 +2447,13 @@
         const cur = Number(msg.data?.time);
         if (isFinite(cur)) {
           const nowMs = Date.now();
-          if (rutubeReady && lastRutubeTimeUpdateAt > 0 && nowMs >= suppressOutgoingUntil) {
+          if (rutubeReady && lastRutubeTimeUpdateAt > 0 && nowMs >= suppressSeekDetectUntil) {
             const dtSec = Math.max(0, (nowMs - lastRutubeTimeUpdateAt) / 1000);
             const expectedLocal = lastKnownRutubeTime + (rutubeLocalPlaying ? dtSec : 0);
             const jump = Math.abs(cur - expectedLocal);
-            // Перехват ручной перемотки внутри самого плеера RuTube
-            if (jump > 2.6 && dtSec < 5) {
-              suppressOutgoingUntil = nowMs + 1600;
+            // Перехват ручной перемотки внутри самого плеера RuTube (не блокируя кнопки паузы/пуска)
+            if (jump > 2.8 && dtSec < 5) {
+              suppressSeekDetectUntil = nowMs + 1800;
               lastKnownRutubeTime = cur;
               lastRutubeTimeUpdateAt = nowMs;
               broadcastPlaybackState({
@@ -2447,15 +2475,19 @@
         if (st === "playing") {
           rutubeLocalPlaying = true;
           updateCustomPlayerBarUI();
-          if (nowMs >= suppressOutgoingUntil) {
-            suppressOutgoingUntil = nowMs + 1000;
+          const isRemoteEcho = nowMs < suppressOutgoingUntil && Boolean(lastRemoteState?.isPlaying);
+          if (!isRemoteEcho) {
+            suppressOutgoingUntil = nowMs + 900;
+            suppressSeekDetectUntil = nowMs + 1600;
             broadcastPlaybackState({ actionType: "play", isPlaying: true, currentTime: lastKnownRutubeTime, playbackRate: 1 });
           }
         } else if (st === "paused") {
           rutubeLocalPlaying = false;
           updateCustomPlayerBarUI();
-          if (nowMs >= suppressOutgoingUntil) {
-            suppressOutgoingUntil = nowMs + 1000;
+          const isRemoteEcho = nowMs < suppressOutgoingUntil && Boolean(lastRemoteState && !lastRemoteState.isPlaying);
+          if (!isRemoteEcho) {
+            suppressOutgoingUntil = nowMs + 900;
+            suppressSeekDetectUntil = nowMs + 1600;
             broadcastPlaybackState({ actionType: "pause", isPlaying: false, currentTime: lastKnownRutubeTime, playbackRate: 1 });
           }
         } else if (st === "stopped") {
@@ -2478,162 +2510,174 @@
       lastVkTimeUpdateAt = 0;
       vkLocalPlaying = false;
 
-      suppressOutgoingUntil = Date.now() + 3000;
+      suppressOutgoingUntil = Date.now() + 2600;
+      suppressSeekDetectUntil = Date.now() + 3500;
 
-      const onIframeLoaded = () => {
-        genericIframe.removeEventListener("load", onIframeLoaded);
-        if (activeMediaType !== "vk") return;
+      const iframe = createFreshGenericIframe(embedUrl);
 
-        if (window.VK && typeof window.VK.VideoPlayer === "function") {
-          try {
-            vkPlayer = window.VK.VideoPlayer(genericIframe);
-            let initialSyncApplied = false;
-
-            const applyInitialVkSync = () => {
-              if (initialSyncApplied || activeMediaType !== "vk" || !vkPlayer) return;
-              initialSyncApplied = true;
-              vkPlayerReady = true;
-              suppressOutgoingUntil = Date.now() + 2500;
-
-              if (targetTime > 1.5 && typeof vkPlayer.seek === "function") {
-                vkPlayer.seek(targetTime);
-                lastKnownVkTime = targetTime;
-              }
-              if (shouldPlay && typeof vkPlayer.play === "function") {
-                vkPlayer.play();
-                vkLocalPlaying = true;
-              } else if (!shouldPlay && typeof vkPlayer.pause === "function") {
-                vkPlayer.pause();
-                vkLocalPlaying = false;
-              }
-              lastVkTimeUpdateAt = Date.now();
-            };
-
-            vkPlayer.on("inited", applyInitialVkSync);
-            setTimeout(() => {
-              if (!initialSyncApplied && vkPlayer && activeMediaType === "vk") {
-                applyInitialVkSync();
-              }
-            }, 1400);
-
-            vkPlayer.on("started", (state) => {
-              vkPlayerReady = true;
-              vkLocalPlaying = true;
-              const cur = Number(state?.time);
-              if (isFinite(cur)) lastKnownVkTime = cur;
-              const dur = Number(state?.duration);
-              if (isFinite(dur) && dur > 0) vkDuration = dur;
-              const nowMs = Date.now();
-              lastVkTimeUpdateAt = nowMs;
-              updateCustomPlayerBarUI();
-
-              if (nowMs < suppressOutgoingUntil) return;
-              suppressOutgoingUntil = nowMs + 1000;
-              broadcastPlaybackState({ actionType: "play", isPlaying: true, currentTime: lastKnownVkTime, playbackRate: 1 });
-            });
-
-            vkPlayer.on("resumed", (state) => {
-              vkPlayerReady = true;
-              vkLocalPlaying = true;
-              const cur = Number(state?.time);
-              if (isFinite(cur)) lastKnownVkTime = cur;
-              const dur = Number(state?.duration);
-              if (isFinite(dur) && dur > 0) vkDuration = dur;
-              const nowMs = Date.now();
-              lastVkTimeUpdateAt = nowMs;
-              updateCustomPlayerBarUI();
-
-              if (nowMs < suppressOutgoingUntil) return;
-              suppressOutgoingUntil = nowMs + 1000;
-              broadcastPlaybackState({ actionType: "play", isPlaying: true, currentTime: lastKnownVkTime, playbackRate: 1 });
-            });
-
-            vkPlayer.on("paused", (state) => {
-              vkPlayerReady = true;
-              vkLocalPlaying = false;
-              const cur = Number(state?.time);
-              if (isFinite(cur)) lastKnownVkTime = cur;
-              const dur = Number(state?.duration);
-              if (isFinite(dur) && dur > 0) vkDuration = dur;
-              const nowMs = Date.now();
-              lastVkTimeUpdateAt = nowMs;
-              updateCustomPlayerBarUI();
-
-              if (nowMs < suppressOutgoingUntil) return;
-              suppressOutgoingUntil = nowMs + 1000;
-              broadcastPlaybackState({ actionType: "pause", isPlaying: false, currentTime: lastKnownVkTime, playbackRate: 1 });
-            });
-
-            vkPlayer.on("ended", () => {
-              vkLocalPlaying = false;
-              updateCustomPlayerBarUI();
-              if (Date.now() < suppressOutgoingUntil) return;
-              playNextFromQueue();
-            });
-
-            // Отслеживаем текущее время и ручную перемотку внутри самого плеера VK
-            vkPlayer.on("timeupdate", (state) => {
-              const cur = Number(state?.time);
-              const dur = Number(state?.duration);
-              if (isFinite(dur) && dur > 0) {
-                vkDuration = dur;
-              }
-              if (isFinite(cur)) {
-                const nowMs = Date.now();
-                if (vkPlayerReady && lastVkTimeUpdateAt > 0 && nowMs >= suppressOutgoingUntil) {
-                  const dtSec = Math.max(0, (nowMs - lastVkTimeUpdateAt) / 1000);
-                  const expectedLocal = lastKnownVkTime + (vkLocalPlaying ? dtSec : 0);
-                  const jump = Math.abs(cur - expectedLocal);
-                  if (jump > 2.6 && dtSec < 5) {
-                    suppressOutgoingUntil = nowMs + 1600;
-                    lastKnownVkTime = cur;
-                    lastVkTimeUpdateAt = nowMs;
-                    broadcastPlaybackState({
-                      actionType: "seek",
-                      isPlaying: vkLocalPlaying,
-                      currentTime: cur,
-                      playbackRate: 1
-                    });
-                    updateCustomPlayerBarUI();
-                    return;
-                  }
-                }
-                lastKnownVkTime = cur;
-                lastVkTimeUpdateAt = nowMs;
-              }
-            });
-          } catch (err) {
-            console.error("Ошибка инициализации VK VideoPlayer API:", err);
+      const getVkTimeFromEvent = (state) => {
+        const raw = Number(state?.time);
+        if (isFinite(raw)) return raw;
+        try {
+          if (vkPlayer && typeof vkPlayer.getCurrentTime === "function") {
+            const t = Number(vkPlayer.getCurrentTime());
+            if (isFinite(t)) return t;
           }
+        } catch {
+          // Игнорируем
+        }
+        return lastKnownVkTime;
+      };
+
+      const bindVkApi = () => {
+        if (activeMediaType !== "vk" || vkPlayer) return;
+        if (!window.VK || typeof window.VK.VideoPlayer !== "function") return;
+
+        try {
+          vkPlayer = window.VK.VideoPlayer(iframe);
+          let initialSyncApplied = false;
+
+          const applyInitialVkSync = () => {
+            if (initialSyncApplied || activeMediaType !== "vk" || !vkPlayer) return;
+            initialSyncApplied = true;
+            vkPlayerReady = true;
+            suppressOutgoingUntil = Date.now() + 2000;
+            suppressSeekDetectUntil = Date.now() + 3000;
+
+            const currentTarget = lastRemoteState ? computeExpectedTime(lastRemoteState) : targetTime;
+            const currentShouldPlay = lastRemoteState ? Boolean(lastRemoteState.isPlaying) : shouldPlay;
+
+            if (currentTarget > 1.5 && typeof vkPlayer.seek === "function") {
+              vkPlayer.seek(currentTarget);
+              lastKnownVkTime = currentTarget;
+            }
+            if (currentShouldPlay && typeof vkPlayer.play === "function") {
+              vkPlayer.play();
+              vkLocalPlaying = true;
+            } else if (!currentShouldPlay && typeof vkPlayer.pause === "function") {
+              vkPlayer.pause();
+              vkLocalPlaying = false;
+            }
+            lastVkTimeUpdateAt = Date.now();
+          };
+
+          vkPlayer.on("inited", applyInitialVkSync);
+          setTimeout(() => {
+            if (!initialSyncApplied && vkPlayer && activeMediaType === "vk") {
+              applyInitialVkSync();
+            }
+          }, 1600);
+
+          const handleVkPlayEvent = (state) => {
+            vkPlayerReady = true;
+            vkLocalPlaying = true;
+            lastKnownVkTime = getVkTimeFromEvent(state);
+            const dur = Number(state?.duration);
+            if (isFinite(dur) && dur > 0) vkDuration = dur;
+            const nowMs = Date.now();
+            lastVkTimeUpdateAt = nowMs;
+            updateCustomPlayerBarUI();
+
+            // Если комната была на паузе, а участник нажал Пуск — отправляем всегда (не считаем это эхом)
+            const isRemoteEcho = nowMs < suppressOutgoingUntil && Boolean(lastRemoteState?.isPlaying);
+            if (isRemoteEcho) return;
+            suppressOutgoingUntil = nowMs + 900;
+            suppressSeekDetectUntil = nowMs + 1600;
+            broadcastPlaybackState({ actionType: "play", isPlaying: true, currentTime: lastKnownVkTime, playbackRate: 1 });
+          };
+
+          vkPlayer.on("started", handleVkPlayEvent);
+          vkPlayer.on("resumed", handleVkPlayEvent);
+
+          vkPlayer.on("paused", (state) => {
+            vkPlayerReady = true;
+            vkLocalPlaying = false;
+            lastKnownVkTime = getVkTimeFromEvent(state);
+            const dur = Number(state?.duration);
+            if (isFinite(dur) && dur > 0) vkDuration = dur;
+            const nowMs = Date.now();
+            lastVkTimeUpdateAt = nowMs;
+            updateCustomPlayerBarUI();
+
+            // Если комната играла, а участник нажал Паузу — отправляем всегда (не блокируем таймером)
+            const isRemoteEcho = nowMs < suppressOutgoingUntil && Boolean(lastRemoteState && !lastRemoteState.isPlaying);
+            if (isRemoteEcho) return;
+            suppressOutgoingUntil = nowMs + 900;
+            suppressSeekDetectUntil = nowMs + 1600;
+            broadcastPlaybackState({ actionType: "pause", isPlaying: false, currentTime: lastKnownVkTime, playbackRate: 1 });
+          });
+
+          vkPlayer.on("ended", () => {
+            vkLocalPlaying = false;
+            updateCustomPlayerBarUI();
+            if (Date.now() < suppressOutgoingUntil) return;
+            playNextFromQueue();
+          });
+
+          // Отслеживаем текущее время и ручную перемотку внутри самого плеера VK
+          vkPlayer.on("timeupdate", (state) => {
+            const cur = Number(state?.time);
+            const dur = Number(state?.duration);
+            if (isFinite(dur) && dur > 0) {
+              vkDuration = dur;
+            }
+            if (isFinite(cur)) {
+              const nowMs = Date.now();
+              if (vkPlayerReady && lastVkTimeUpdateAt > 0 && nowMs >= suppressSeekDetectUntil) {
+                const dtSec = Math.max(0, (nowMs - lastVkTimeUpdateAt) / 1000);
+                const expectedLocal = lastKnownVkTime + (vkLocalPlaying ? dtSec : 0);
+                const jump = Math.abs(cur - expectedLocal);
+                if (jump > 2.8 && dtSec < 5) {
+                  suppressSeekDetectUntil = nowMs + 1800;
+                  lastKnownVkTime = cur;
+                  lastVkTimeUpdateAt = nowMs;
+                  broadcastPlaybackState({
+                    actionType: "seek",
+                    isPlaying: vkLocalPlaying,
+                    currentTime: cur,
+                    playbackRate: 1
+                  });
+                  updateCustomPlayerBarUI();
+                  return;
+                }
+              }
+              lastKnownVkTime = cur;
+              lastVkTimeUpdateAt = nowMs;
+            }
+          });
+        } catch (err) {
+          console.error("Ошибка инициализации VK VideoPlayer API:", err);
         }
       };
 
-      genericIframe.addEventListener("load", onIframeLoaded);
-      genericIframe.src = embedUrl;
+      // Подключаем VK.VideoPlayer сразу, чтобы не пропустить событие inited
+      bindVkApi();
+      iframe.addEventListener("load", () => {
+        if (!vkPlayer && activeMediaType === "vk") {
+          bindVkApi();
+        }
+      });
     }
 
-    function loadYouTubeApi() {
-      if (ytApiLoaded && window.YT && window.YT.Player) {
+    function ensureYouTubeApiLoaded() {
+      if (window.YT && typeof window.YT.Player === "function") {
+        ytApiLoaded = true;
         return Promise.resolve();
       }
       if (ytApiReadyPromise) {
         return ytApiReadyPromise;
       }
       ytApiReadyPromise = new Promise((resolve) => {
-        if (window.YT && window.YT.Player) {
-          ytApiLoaded = true;
-          resolve();
-          return;
-        }
-        const prevCallback = window.onYouTubeIframeAPIReady;
+        const prevReady = window.onYouTubeIframeAPIReady;
         window.onYouTubeIframeAPIReady = () => {
           ytApiLoaded = true;
-          if (typeof prevCallback === "function") prevCallback();
+          if (typeof prevReady === "function") prevReady();
           resolve();
         };
-        const tag = document.createElement("script");
-        tag.src = "https://www.youtube.com/iframe_api";
-        document.head.appendChild(tag);
+        const script = document.createElement("script");
+        script.src = "https://www.youtube.com/iframe_api";
+        script.async = true;
+        document.head.appendChild(script);
       });
       return ytApiReadyPromise;
     }
@@ -2644,13 +2688,17 @@
       ytPlayerLayer.classList.remove("hidden");
       activeMediaType = "youtube";
       activeMediaKey = `yt:${videoId}`;
+      lastKnownYtTime = targetTime;
+      suppressOutgoingUntil = Date.now() + 2400;
+      suppressSeekDetectUntil = Date.now() + 3000;
 
-      await loadYouTubeApi();
+      await ensureYouTubeApiLoaded();
+      if (activeMediaType !== "youtube" || activeMediaKey !== `yt:${videoId}`) return;
 
-      const innerDiv = document.createElement("div");
-      innerDiv.id = "ytPlayerInner";
-      innerDiv.className = "w-full h-full";
-      ytPlayerMount.appendChild(innerDiv);
+      ytPlayerMount.innerHTML = "";
+      const holder = document.createElement("div");
+      holder.className = "w-full h-full";
+      ytPlayerMount.appendChild(holder);
 
       const playerVars = {
         autoplay: shouldPlay ? 1 : 0,
@@ -2658,96 +2706,131 @@
         rel: 0,
         modestbranding: 1,
         playsinline: 1,
-        enablejsapi: 1,
-        start: Math.max(0, Math.floor(targetTime))
+        enablejsapi: 1
       };
-
       if (window.location.origin && window.location.origin.startsWith("http")) {
         playerVars.origin = window.location.origin;
       }
 
-      suppressOutgoingUntil = Date.now() + 2000;
-
-      ytPlayer = new window.YT.Player("ytPlayerInner", {
+      ytPlayer = new window.YT.Player(holder, {
+        host: ytUseNoCookie ? "https://www.youtube-nocookie.com" : "https://www.youtube.com",
+        videoId,
         width: "100%",
         height: "100%",
-        videoId,
-        host: ytUseNoCookie ? "https://www.youtube-nocookie.com" : "https://www.youtube.com",
         playerVars,
         events: {
-          onReady: (event) => {
+          onReady: (ev) => {
             ytPlayerReady = true;
+            suppressOutgoingUntil = Date.now() + 1800;
+            suppressSeekDetectUntil = Date.now() + 2600;
+            const expected = lastRemoteState ? computeExpectedTime(lastRemoteState) : targetTime;
+            const playNow = lastRemoteState ? Boolean(lastRemoteState.isPlaying) : shouldPlay;
+            const rate = Number(lastRemoteState?.playbackRate) || 1;
             try {
-              const iframeEl = event.target.getIframe();
-              if (iframeEl) {
-                iframeEl.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+              if (rate !== 1) ev.target.setPlaybackRate(rate);
+              if (expected > 1.2) {
+                ev.target.seekTo(expected, true);
+                lastKnownYtTime = expected;
+              }
+              if (playNow) {
+                ev.target.playVideo();
+              } else {
+                ev.target.pauseVideo();
               }
             } catch {
               // Игнорируем
             }
 
-            suppressOutgoingUntil = Date.now() + 1800;
-            if (targetTime > 0.5) {
-              event.target.seekTo(targetTime, true);
-            }
-            if (shouldPlay) {
-              event.target.playVideo();
-              setTimeout(() => {
-                if (ytPlayer && ytPlayerReady && ytPlayer.getPlayerState() !== 1) {
-                  ytPlayer.mute();
-                  ytPlayer.playVideo();
-                }
-              }, 700);
-            } else {
-              event.target.pauseVideo();
-            }
-
-            lastKnownYtTime = targetTime;
+            if (ytSeekPollInterval) clearInterval(ytSeekPollInterval);
             ytSeekPollInterval = setInterval(() => {
-              if (!ytPlayer || !ytPlayerReady || Date.now() < suppressOutgoingUntil) return;
+              if (activeMediaType !== "youtube" || !ytPlayer || !ytPlayerReady) return;
               try {
-                const nowT = ytPlayer.getCurrentTime();
-                const state = ytPlayer.getPlayerState();
-                const expectedAdvance = state === 1 ? 0.65 * (ytPlayer.getPlaybackRate() || 1) : 0;
-                const diff = Math.abs(nowT - (lastKnownYtTime + expectedAdvance));
-                if (diff > 2.2) {
-                  broadcastPlaybackState({
-                    actionType: "seek",
-                    isPlaying: state === 1,
-                    currentTime: nowT,
-                    playbackRate: ytPlayer.getPlaybackRate() || 1
-                  });
+                const cur = Number(ytPlayer.getCurrentTime()) || 0;
+                const st = ytPlayer.getPlayerState();
+                const isPlayingNow = st === 1;
+                const rateNow = Number(ytPlayer.getPlaybackRate()) || 1;
+                const nowMs = Date.now();
+                if (nowMs >= suppressSeekDetectUntil) {
+                  const expectedLocal = lastKnownYtTime + (isPlayingNow ? 0.5 * rateNow : 0);
+                  if (Math.abs(cur - expectedLocal) > 2.4) {
+                    suppressSeekDetectUntil = nowMs + 1600;
+                    lastKnownYtTime = cur;
+                    broadcastPlaybackState({
+                      actionType: "seek",
+                      isPlaying: isPlayingNow,
+                      currentTime: cur,
+                      playbackRate: rateNow
+                    });
+                    return;
+                  }
                 }
-                lastKnownYtTime = nowT;
+                lastKnownYtTime = cur;
               } catch {
                 // Игнорируем
               }
-            }, 650);
+            }, 500);
           },
-          onStateChange: (event) => {
-            ytErrorOverlay.classList.add("hidden");
+          onStateChange: (ev) => {
+            const st = ev.data;
+            const nowMs = Date.now();
+            let cur = lastKnownYtTime;
+            let rateNow = 1;
+            try {
+              cur = Number(ev.target.getCurrentTime()) || 0;
+              rateNow = Number(ev.target.getPlaybackRate()) || 1;
+              lastKnownYtTime = cur;
+            } catch {
+              // Игнорируем
+            }
             updateCustomPlayerBarUI();
-            if (Date.now() < suppressOutgoingUntil || !ytPlayerReady) return;
-            const state = event.data;
-            const curTime = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
-            const rate = ytPlayer.getPlaybackRate ? ytPlayer.getPlaybackRate() : 1;
-            lastKnownYtTime = curTime;
 
-            if (state === window.YT.PlayerState.PLAYING) {
-              broadcastPlaybackState({ actionType: "play", isPlaying: true, currentTime: curTime, playbackRate: rate });
-            } else if (state === window.YT.PlayerState.PAUSED) {
-              broadcastPlaybackState({ actionType: "pause", isPlaying: false, currentTime: curTime, playbackRate: rate });
-            } else if (state === window.YT.PlayerState.ENDED) {
-              playNextFromQueue();
+            if (st === 1) {
+              const isRemoteEcho = nowMs < suppressOutgoingUntil && Boolean(lastRemoteState?.isPlaying);
+              if (!isRemoteEcho) {
+                suppressOutgoingUntil = nowMs + 900;
+                suppressSeekDetectUntil = nowMs + 1500;
+                broadcastPlaybackState({
+                  actionType: "play",
+                  isPlaying: true,
+                  currentTime: cur,
+                  playbackRate: rateNow
+                });
+              }
+            } else if (st === 2) {
+              const isRemoteEcho = nowMs < suppressOutgoingUntil && Boolean(lastRemoteState && !lastRemoteState.isPlaying);
+              if (!isRemoteEcho) {
+                suppressOutgoingUntil = nowMs + 900;
+                suppressSeekDetectUntil = nowMs + 1500;
+                broadcastPlaybackState({
+                  actionType: "pause",
+                  isPlaying: false,
+                  currentTime: cur,
+                  playbackRate: rateNow
+                });
+              }
+            } else if (st === 0) {
+              if (nowMs >= suppressOutgoingUntil) {
+                playNextFromQueue();
+              }
             }
           },
-          onError: (event) => {
-            const code = event?.data;
-            if (!ytUseNoCookie && (code === 153 || code === 150 || code === 101)) {
-              ytUseNoCookie = true;
-              mountYouTubePlayer(videoId, targetTime, shouldPlay);
-              return;
+          onPlaybackRateChange: (ev) => {
+            if (Date.now() < suppressOutgoingUntil) return;
+            try {
+              const cur = Number(ev.target.getCurrentTime()) || 0;
+              const isPlayingNow = ev.target.getPlayerState() === 1;
+              const rateNow = Number(ev.data) || 1;
+              broadcastPlaybackState({
+                actionType: "rate",
+                isPlaying: isPlayingNow,
+                currentTime: cur,
+                playbackRate: rateNow
+              });
+            } catch {
+              // Игнорируем
             }
+          },
+          onError: () => {
             ytErrorOverlay.classList.remove("hidden");
           }
         }
@@ -2795,7 +2878,7 @@
       genericIframeLayer.classList.remove("hidden");
       activeMediaType = "iframe";
       activeMediaKey = mediaKey || `iframe:${embedUrl}`;
-      genericIframe.src = embedUrl;
+      createFreshGenericIframe(embedUrl);
     }
 
     // Слушатели событий HTML5-плеера для отправки в комнату
@@ -2876,6 +2959,7 @@
         ...partial,
         actionNonce,
         updatedByUid: currentUser.uid,
+        updatedBySession: clientSessionId,
         updatedAt: serverNow,
         updatedBy: getActiveNickname()
       };
@@ -2885,6 +2969,7 @@
           ...partial,
           actionNonce,
           updatedByUid: currentUser.uid,
+          updatedBySession: clientSessionId,
           updatedAt: serverNow,
           updatedBy: getActiveNickname()
         });
@@ -2895,10 +2980,7 @@
 
     function applyRemoteRoomState(data) {
       if (!data) return;
-      const isDuplicateAction = Boolean(data.actionNonce && data.actionNonce === lastAppliedActionNonce);
-      const isOwnEcho = Boolean(currentUser && data.updatedByUid && data.updatedByUid === currentUser.uid);
 
-      // Обрабатываем звуковое событие саундпада отдельно, чтобы звук не дёргал видеоплеер
       if (data.soundEvent && data.soundEvent.nonce && data.soundEvent.nonce !== lastHandledSoundNonce) {
         lastHandledSoundNonce = data.soundEvent.nonce;
         const ageMs = Date.now() - (Number(data.soundEvent.at) || 0);
@@ -2907,23 +2989,21 @@
         }
       }
 
-      if (data.roomName && headerRoomName.textContent !== data.roomName) {
+      if (data.roomName) {
         headerRoomName.textContent = data.roomName;
       }
 
       if (data.updatedBy) {
-        lastUpdaterText.textContent = `Обновил: ${data.updatedBy}`;
+        lastUpdaterText.textContent = `Последнее действие: ${data.updatedBy}`;
       }
-
-      if (data.actionNonce) {
-        lastAppliedActionNonce = data.actionNonce;
-      }
-      lastRemoteState = data;
 
       if (!data.videoUrl) {
-        destroyCurrentPlayers();
-        hideAllPlayerLayers();
-        emptyPlayerState.classList.remove("hidden");
+        if (activeMediaKey) {
+          destroyCurrentPlayers();
+          hideAllPlayerLayers();
+          emptyPlayerState.classList.remove("hidden");
+        }
+        lastRemoteState = data;
         updateCustomPlayerBarUI();
         return;
       }
@@ -2931,12 +3011,31 @@
       const parsed = parseVideoUrl(data.videoUrl);
       if (!parsed) return;
 
+      const needsMount = parsed.key !== activeMediaKey;
+      const isDuplicateAction = Boolean(data.actionNonce && data.actionNonce === lastAppliedActionNonce);
+      const isOwnEcho = Boolean(
+        (data.updatedBySession && data.updatedBySession === clientSessionId) ||
+        (!data.updatedBySession && currentUser && data.updatedByUid && data.updatedByUid === currentUser.uid)
+      );
+
+      if (!needsMount && (isDuplicateAction || isOwnEcho)) {
+        lastRemoteState = data;
+        updateCustomPlayerBarUI();
+        return;
+      }
+
+      if (data.actionNonce) {
+        lastAppliedActionNonce = data.actionNonce;
+      }
+      lastRemoteState = data;
+
       const targetTime = computeExpectedTime(data);
       const shouldPlay = Boolean(data.isPlaying);
+      const rate = Number(data.playbackRate) || 1;
       const actionType = data.actionType || "";
+      const isForcedSync = actionType === "force_sync";
 
-      // Если загружено новое видео
-      if (parsed.key !== activeMediaKey) {
+      if (needsMount) {
         if (parsed.type === "youtube") {
           mountYouTubePlayer(parsed.videoId, targetTime, shouldPlay);
         } else if (parsed.type === "html5") {
@@ -2952,78 +3051,68 @@
         return;
       }
 
-      // Не применяем повторно свои же команды или пустые обновления (например, от саундпада)
-      if (isDuplicateAction || isOwnEcho) {
-        updateCustomPlayerBarUI();
-        return;
-      }
-
-      const isForcedSync = actionType === "force_sync";
-
-      // Если то же самое видео — синхронизируем паузу, перемотку и скорость от другого участника
       if (parsed.type === "youtube" && ytPlayer && ytPlayerReady) {
-        suppressOutgoingUntil = Date.now() + 1400;
-        const localTime = ytPlayer.getCurrentTime();
-        const localState = ytPlayer.getPlayerState();
-        const drift = Math.abs(localTime - targetTime);
-
-        if (data.playbackRate && ytPlayer.getPlaybackRate() !== data.playbackRate) {
-          ytPlayer.setPlaybackRate(data.playbackRate);
-        }
-
-        if (shouldPlay) {
-          if (isForcedSync || actionType === "seek" || drift > 1.0) {
-            ytPlayer.seekTo(targetTime, true);
-            lastKnownYtTime = targetTime;
+        suppressOutgoingUntil = Date.now() + 1600;
+        suppressSeekDetectUntil = Date.now() + 2400;
+        try {
+          if (ytPlayer.getPlaybackRate() !== rate) {
+            ytPlayer.setPlaybackRate(rate);
           }
-          if (localState !== 1 && localState !== 3) {
-            ytPlayer.playVideo();
-          }
-        } else {
-          // Вызываем паузу даже если плеер в состоянии буферизации (3) или запуска (-1)
-          if (localState !== 2 && localState !== 0) {
+          const localTime = Number(ytPlayer.getCurrentTime()) || 0;
+          const drift = Math.abs(localTime - targetTime);
+          if (shouldPlay) {
+            if (isForcedSync || actionType === "seek" || drift > 2.0) {
+              ytPlayer.seekTo(Math.max(0, targetTime), true);
+              lastKnownYtTime = Math.max(0, targetTime);
+            }
+            if (ytPlayer.getPlayerState() !== 1) {
+              ytPlayer.playVideo();
+            }
+          } else {
             ytPlayer.pauseVideo();
-          }
-          if (isForcedSync || actionType === "seek" || drift > 1.2) {
-            ytPlayer.seekTo(targetTime, true);
-            lastKnownYtTime = targetTime;
-            // Повторно фиксируем паузу после seekTo, чтобы YouTube не запустился сам
-            setTimeout(() => {
-              if (activeMediaType === "youtube" && ytPlayer && ytPlayerReady && lastRemoteState && !lastRemoteState.isPlaying) {
-                try {
-                  if (ytPlayer.getPlayerState() !== 2) {
-                    ytPlayer.pauseVideo();
+            if (isForcedSync || actionType === "seek" || drift > 2.5) {
+              ytPlayer.seekTo(Math.max(0, targetTime), true);
+              lastKnownYtTime = Math.max(0, targetTime);
+              setTimeout(() => {
+                if (activeMediaType === "youtube" && ytPlayer && ytPlayerReady && lastRemoteState && !lastRemoteState.isPlaying) {
+                  try {
+                    if (ytPlayer.getPlayerState() !== 2) {
+                      ytPlayer.pauseVideo();
+                    }
+                  } catch {
+                    // Игнорируем
                   }
-                } catch {
-                  // Игнорируем
                 }
-              }
-            }, 220);
+              }, 240);
+            }
           }
+        } catch {
+          // Игнорируем
         }
       } else if (parsed.type === "html5") {
-        suppressOutgoingUntil = Date.now() + 1400;
-        const drift = Math.abs(html5Video.currentTime - targetTime);
-        if ((isForcedSync || actionType === "seek" || drift > 1.0) && isFinite(targetTime)) {
-          html5Video.currentTime = targetTime;
+        suppressOutgoingUntil = Date.now() + 1600;
+        if (html5Video.playbackRate !== rate) {
+          html5Video.playbackRate = rate;
         }
-        if (data.playbackRate && html5Video.playbackRate !== data.playbackRate) {
-          html5Video.playbackRate = data.playbackRate;
+        const drift = Math.abs((Number(html5Video.currentTime) || 0) - targetTime);
+        if ((isForcedSync || actionType === "seek" || drift > 2.0) && isFinite(targetTime)) {
+          html5Video.currentTime = Math.max(0, targetTime);
         }
-        if (shouldPlay && html5Video.paused) {
+        if (shouldPlay) {
           html5Video.play().catch(() => {
             html5Video.muted = true;
             html5Video.play().catch(() => {});
           });
-        } else if (!shouldPlay && !html5Video.paused) {
+        } else {
           html5Video.pause();
         }
-      } else if (parsed.type === "vk" && vkPlayer && vkPlayerReady) {
-        suppressOutgoingUntil = Date.now() + 2200;
+      } else if (parsed.type === "vk" && vkPlayer) {
+        suppressOutgoingUntil = Date.now() + 1800;
+        suppressSeekDetectUntil = Date.now() + 2600;
         const drift = Math.abs(lastKnownVkTime - targetTime);
 
         if (shouldPlay) {
-          if ((isForcedSync || actionType === "seek" || drift > 2.0) && typeof vkPlayer.seek === "function") {
+          if ((isForcedSync || actionType === "seek" || drift > 2.2) && typeof vkPlayer.seek === "function") {
             vkPlayer.seek(targetTime);
             lastKnownVkTime = targetTime;
             lastVkTimeUpdateAt = Date.now();
@@ -3033,17 +3122,17 @@
             vkLocalPlaying = true;
           }
         } else {
-          // Надёжная пауза VK без лишнего seek, чтобы видео не мигало и не возобновлялось
+          // Надёжная пауза VK без лишнего seek при обычной паузе, чтобы видео не возобновлялось и не мигало
           if (typeof vkPlayer.pause === "function") {
             vkPlayer.pause();
             vkLocalPlaying = false;
           }
-          if ((isForcedSync || actionType === "seek" || drift > 4.0) && typeof vkPlayer.seek === "function") {
+          if ((isForcedSync || actionType === "seek") && typeof vkPlayer.seek === "function") {
             vkPlayer.seek(targetTime);
             lastKnownVkTime = targetTime;
             lastVkTimeUpdateAt = Date.now();
             setTimeout(() => {
-              if (activeMediaType === "vk" && vkPlayer && vkPlayerReady && lastRemoteState && !lastRemoteState.isPlaying) {
+              if (activeMediaType === "vk" && vkPlayer && lastRemoteState && !lastRemoteState.isPlaying) {
                 try {
                   vkPlayer.pause();
                   vkLocalPlaying = false;
@@ -3051,23 +3140,37 @@
                   // Игнорируем
                 }
               }
-            }, 380);
+            }, 350);
           }
         }
       } else if (parsed.type === "rutube") {
-        suppressOutgoingUntil = Date.now() + 2000;
+        suppressOutgoingUntil = Date.now() + 1800;
+        suppressSeekDetectUntil = Date.now() + 2600;
         const drift = Math.abs(lastKnownRutubeTime - targetTime);
-        if (isForcedSync || actionType === "seek" || drift > 2.0) {
-          sendRutubeCommand("player:setCurrentTime", { time: Math.max(0, Math.floor(targetTime)) });
-          lastKnownRutubeTime = targetTime;
-          lastRutubeTimeUpdateAt = Date.now();
-        }
+
         if (shouldPlay) {
+          if (isForcedSync || actionType === "seek" || drift > 2.2) {
+            sendRutubeCommand("player:setCurrentTime", { time: Math.max(0, Math.floor(targetTime)) });
+            lastKnownRutubeTime = targetTime;
+            lastRutubeTimeUpdateAt = Date.now();
+          }
           sendRutubeCommand("player:play", {});
           rutubeLocalPlaying = true;
         } else {
+          // При обычной паузе отправляем только player:pause (без setCurrentTime, который в RuTube снимает паузу)
           sendRutubeCommand("player:pause", {});
           rutubeLocalPlaying = false;
+          if (isForcedSync || actionType === "seek") {
+            sendRutubeCommand("player:setCurrentTime", { time: Math.max(0, Math.floor(targetTime)) });
+            lastKnownRutubeTime = targetTime;
+            lastRutubeTimeUpdateAt = Date.now();
+            setTimeout(() => {
+              if (activeMediaType === "rutube" && lastRemoteState && !lastRemoteState.isPlaying) {
+                sendRutubeCommand("player:pause", {});
+                rutubeLocalPlaying = false;
+              }
+            }, 350);
+          }
         }
       }
 
@@ -3077,27 +3180,21 @@
     function startSyncIntervals() {
       stopSyncIntervals();
 
-      // Плавное обновление тайминга и прогресс-бара под видео каждые 250 мс
       playerUiInterval = setInterval(() => {
         updateCustomPlayerBarUI();
-      }, 250);
+      }, 500);
 
-      // Heartbeat присутствия в комнате каждые 10 секунд
-      heartbeatInterval = setInterval(async () => {
+      heartbeatInterval = setInterval(() => {
         if (!activeRoomId || !currentUser) return;
-        try {
-          await setDoc(
-            memberDocRef(activeRoomId, currentUser.uid),
-            {
-              uid: currentUser.uid,
-              name: getActiveNickname(),
-              lastSeen: Date.now()
-            },
-            { merge: true }
-          );
-        } catch {
-          // Игнорируем
-        }
+        setDoc(
+          memberDocRef(activeRoomId, currentUser.uid),
+          {
+            uid: currentUser.uid,
+            name: getActiveNickname(),
+            lastSeen: Date.now()
+          },
+          { merge: true }
+        ).catch(() => {});
       }, 10000);
 
       // Фоновая автокоррекция рассинхрона (только для YouTube и HTML5, без дёрганья VK)
@@ -3164,6 +3261,7 @@
         playbackRate: 1,
         actionNonce,
         updatedByUid: currentUser.uid,
+        updatedBySession: clientSessionId,
         updatedAt: getServerNow(),
         updatedBy: nick
       });
