@@ -784,44 +784,7 @@
   <!-- Фоновый слой пасхалки немецкого пивного бара -->
   <div id="beerEasterEggLayer" class="hidden" aria-hidden="true">
     <div id="beerMugsStage" class="absolute inset-0"></div>
-    <div id="beerFoamLace1" class="beer-foam-lace" style="bottom: 36vh;"></div>
-    <div id="beerFoamLace2" class="beer-foam-lace" style="bottom: 22vh;"></div>
-    <div id="beerFloodTank">
-      <!-- Реалистичная многослойная шапка пены с пузырьками -->
-      <div class="relative w-full h-20 sm:h-24 -mb-2 overflow-visible">
-        <svg class="beer-wave-surface-back w-full h-full block absolute inset-0" viewBox="0 0 1440 130" preserveAspectRatio="none">
-          <path d="M0,42 C140,12 290,74 460,36 C630,-2 790,72 970,34 C1140,-2 1300,66 1440,36 L1440,130 L0,130 Z" fill="#f5e6c8" opacity="0.88" />
-        </svg>
-        <svg class="beer-wave-surface w-full h-full block relative" viewBox="0 0 1440 130" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="beerFoamGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#ffffff" />
-              <stop offset="55%" stop-color="#fffbeb" />
-              <stop offset="100%" stop-color="#fde68a" />
-            </linearGradient>
-          </defs>
-          <path d="M0,56 C160,88 320,18 510,52 C700,86 890,14 1090,50 C1260,80 1365,36 1440,48 L1440,130 L0,130 Z" fill="url(#beerFoamGrad)" />
-          <path d="M0,78 C210,44 410,104 640,74 C870,44 1060,102 1270,70 C1360,56 1410,74 1440,70 L1440,130 L0,130 Z" fill="#fef3c7" opacity="0.85" />
-          <!-- Пузырьки на поверхности пены -->
-          <circle cx="140" cy="68" r="7" fill="#ffffff" opacity="0.75" />
-          <circle cx="154" cy="72" r="4.5" fill="#fef3c7" opacity="0.8" />
-          <circle cx="380" cy="54" r="8" fill="#ffffff" opacity="0.7" />
-          <circle cx="520" cy="66" r="6" fill="#ffffff" opacity="0.8" />
-          <circle cx="760" cy="58" r="9" fill="#ffffff" opacity="0.72" />
-          <circle cx="940" cy="50" r="6.5" fill="#ffffff" opacity="0.78" />
-          <circle cx="1140" cy="64" r="8.5" fill="#ffffff" opacity="0.74" />
-          <circle cx="1310" cy="56" r="6" fill="#ffffff" opacity="0.8" />
-        </svg>
-      </div>
-      <!-- Реалистичная янтарная толща пива с переливами и газацией -->
-      <div
-        id="beerLiquidBody"
-        class="relative w-full h-full overflow-hidden"
-        style="background: linear-gradient(180deg, rgba(252, 211, 77, 0.92) 0%, rgba(245, 158, 11, 0.94) 24%, rgba(217, 119, 6, 0.96) 62%, rgba(146, 64, 14, 0.98) 100%); box-shadow: inset 0 18px 34px rgba(255, 253, 240, 0.55), inset 0 -24px 48px rgba(69, 26, 3, 0.55);"
-      >
-        <div class="beer-caustic-glow"></div>
-      </div>
-    </div>
+    <canvas id="beerWaveCanvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
   </div>
 
   <!-- ВЕРХНЯЯ ШАПКА -->
@@ -1533,8 +1496,7 @@
     const skyTransitionOverlay = document.getElementById("skyTransitionOverlay");
     const beerEasterEggLayer = document.getElementById("beerEasterEggLayer");
     const beerMugsStage = document.getElementById("beerMugsStage");
-    const beerFloodTank = document.getElementById("beerFloodTank");
-    const beerLiquidBody = document.getElementById("beerLiquidBody");
+    const beerWaveCanvas = document.getElementById("beerWaveCanvas");
     const brandLogoBtn = document.getElementById("brandLogoBtn");
     const roomHeaderControls = document.getElementById("roomHeaderControls");
     const headerRoomName = document.getElementById("headerRoomName");
@@ -1758,6 +1720,14 @@
     // ============================================================
     // 5. ПЕРЕКЛЮЧЕНИЕ ТЕМЫ (ДЕНЬ / НОЧЬ) И ПАСХАЛКА НЕМЕЦКОГО БАРА
     // ============================================================
+    let previousThemeBeforeTavern = "retrowave";
+    try {
+      const savedPrev = localStorage.getItem("drinksync_prev_theme");
+      if (savedPrev === "light" || savedPrev === "retrowave") {
+        previousThemeBeforeTavern = savedPrev;
+      }
+    } catch {}
+
     function applyTheme(theme, animate = false) {
       const targetTheme = theme === "light" ? "light" : (theme === "tavern" ? "tavern" : "retrowave");
       document.documentElement.setAttribute("data-theme", targetTheme);
@@ -1777,6 +1747,7 @@
     let isBeerEasterEggRunning = false;
     let logoClickCount = 0;
     let logoClickResetTimer = null;
+    let beerFluidAnimId = null;
 
     function playGlassClinkSound() {
       if (soundpadMuted || soundpadVolume <= 0) return;
@@ -1823,37 +1794,96 @@
       } catch {}
     }
 
-    function playSoftNaturalGulp() {
+    function playHumanDrinkingGulp() {
       if (soundpadMuted || soundpadVolume <= 0) return;
       try {
         const ctx = unlockSharedAudioContext();
         if (!ctx) return;
         const now = ctx.currentTime;
-        const gain = Math.min(0.5, Math.max(0.14, soundpadVolume * 0.6));
+        const masterVol = Math.min(0.85, Math.max(0.24, soundpadVolume * 0.95));
 
-        const osc = ctx.createOscillator();
-        const filter = ctx.createBiquadFilter();
-        const g = ctx.createGain();
+        // 1. Мягкий шум потока жидкости при втягивании (0 -> 0.14с)
+        const bufferSize = Math.floor(ctx.sampleRate * 0.42);
+        const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          // Коричнево-розовый мягкий шум воды
+          lastOut = (lastOut + 0.06 * white) / 1.06;
+          data[i] = lastOut * 2.8;
+        }
 
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(195, now);
-        osc.frequency.exponentialRampToValueAtTime(340, now + 0.085);
-        osc.frequency.exponentialRampToValueAtTime(135, now + 0.26);
+        const noiseSrc = ctx.createBufferSource();
+        noiseSrc.buffer = noiseBuffer;
 
-        filter.type = "lowpass";
-        filter.frequency.setValueAtTime(450, now);
-        filter.Q.setValueAtTime(2.2, now);
+        const liquidBand = ctx.createBiquadFilter();
+        liquidBand.type = "bandpass";
+        liquidBand.frequency.setValueAtTime(340, now);
+        liquidBand.frequency.exponentialRampToValueAtTime(620, now + 0.11);
+        liquidBand.frequency.exponentialRampToValueAtTime(240, now + 0.34);
+        liquidBand.Q.setValueAtTime(3.2, now);
 
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(gain * 0.5, now + 0.055);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.30);
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.0001, now);
+        noiseGain.gain.linearRampToValueAtTime(masterVol * 0.42, now + 0.05);
+        noiseGain.gain.exponentialRampToValueAtTime(masterVol * 0.14, now + 0.18);
+        noiseGain.gain.linearRampToValueAtTime(masterVol * 0.22, now + 0.26);
+        noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.40);
 
-        osc.connect(filter);
-        filter.connect(g);
-        g.connect(ctx.destination);
+        noiseSrc.connect(liquidBand);
+        liquidBand.connect(noiseGain);
+        noiseGain.connect(ctx.destination);
+        noiseSrc.start(now);
+        noiseSrc.stop(now + 0.42);
 
-        osc.start(now);
-        osc.stop(now + 0.33);
+        // 2. Акустический резонанс гортани при проглатывании («гльк-глок», 0.07 -> 0.27с)
+        const throatOsc1 = ctx.createOscillator();
+        const throatOsc2 = ctx.createOscillator();
+        const throatFilter = ctx.createBiquadFilter();
+        const throatGain = ctx.createGain();
+
+        throatOsc1.type = "sine";
+        throatOsc1.frequency.setValueAtTime(165, now + 0.06);
+        throatOsc1.frequency.exponentialRampToValueAtTime(375, now + 0.14);
+        throatOsc1.frequency.exponentialRampToValueAtTime(125, now + 0.27);
+
+        throatOsc2.type = "triangle";
+        throatOsc2.frequency.setValueAtTime(310, now + 0.06);
+        throatOsc2.frequency.exponentialRampToValueAtTime(640, now + 0.14);
+        throatOsc2.frequency.exponentialRampToValueAtTime(220, now + 0.27);
+
+        throatFilter.type = "lowpass";
+        throatFilter.frequency.setValueAtTime(520, now + 0.06);
+        throatFilter.Q.setValueAtTime(2.6, now + 0.06);
+
+        throatGain.gain.setValueAtTime(0.0001, now + 0.06);
+        throatGain.gain.linearRampToValueAtTime(masterVol * 0.55, now + 0.12);
+        throatGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+
+        throatOsc1.connect(throatFilter);
+        throatOsc2.connect(throatFilter);
+        throatFilter.connect(throatGain);
+        throatGain.connect(ctx.destination);
+
+        throatOsc1.start(now + 0.06);
+        throatOsc2.start(now + 0.06);
+        throatOsc1.stop(now + 0.29);
+        throatOsc2.stop(now + 0.29);
+
+        // 3. Лёгкий пузырёк воздуха после глотка (0.25 -> 0.34с)
+        const popOsc = ctx.createOscillator();
+        const popGain = ctx.createGain();
+        popOsc.type = "sine";
+        popOsc.frequency.setValueAtTime(360, now + 0.24);
+        popOsc.frequency.exponentialRampToValueAtTime(590, now + 0.31);
+        popGain.gain.setValueAtTime(0.0001, now + 0.24);
+        popGain.gain.linearRampToValueAtTime(masterVol * 0.16, now + 0.26);
+        popGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.33);
+        popOsc.connect(popGain);
+        popGain.connect(ctx.destination);
+        popOsc.start(now + 0.24);
+        popOsc.stop(now + 0.34);
       } catch {}
     }
 
@@ -1945,19 +1975,169 @@
       }, 650);
     }
 
-    function populateBeerBubbles() {
-      beerLiquidBody.innerHTML = "";
-      for (let i = 0; i < 36; i++) {
-        const b = document.createElement("span");
-        b.className = "beer-bubble";
-        const size = 5 + Math.random() * 12;
-        b.style.width = `${size}px`;
-        b.style.height = `${size}px`;
-        b.style.left = `${Math.random() * 100}%`;
-        b.style.animationDuration = `${1.6 + Math.random() * 2.1}s`;
-        b.style.animationDelay = `${Math.random() * 1.4}s`;
-        beerLiquidBody.appendChild(b);
-      }
+    function startBeerFluidSimulation() {
+      if (beerFluidAnimId) cancelAnimationFrame(beerFluidAnimId);
+      const canvas = beerWaveCanvas;
+      if (!canvas) return null;
+      const ctx = canvas.getContext("2d");
+
+      const sim = {
+        currentFill: -0.06,
+        targetFill: -0.06,
+        sloshAngle: 0,
+        sloshVel: 0,
+        rippleAmp: 1.0,
+        bubbles: Array.from({ length: 75 }, () => ({
+          x: Math.random(),
+          y: Math.random(),
+          r: 1.8 + Math.random() * 4.2,
+          speed: 0.16 + Math.random() * 0.28,
+          wobblePhase: Math.random() * Math.PI * 2,
+          wobbleAmp: 4 + Math.random() * 10
+        })),
+        foamPuffs: Array.from({ length: 90 }, (_, idx) => ({
+          u: idx / 89,
+          r: 12 + Math.random() * 16,
+          phase: Math.random() * Math.PI * 2
+        }))
+      };
+
+      const resize = () => {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      };
+      resize();
+      window.addEventListener("resize", resize);
+
+      let lastTs = performance.now();
+      const render = (now) => {
+        if (!isBeerEasterEggRunning) {
+          window.removeEventListener("resize", resize);
+          return;
+        }
+        const dt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+        const t = now * 0.001;
+
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        // Плавное пружинное движение уровня воды и покачивание поверхности
+        const fillDiff = sim.targetFill - sim.currentFill;
+        sim.currentFill += fillDiff * Math.min(1, dt * 4.2);
+
+        const springForce = -14 * sim.sloshAngle - 2.6 * sim.sloshVel;
+        sim.sloshVel += springForce * dt;
+        sim.sloshAngle += sim.sloshVel * dt;
+        sim.rippleAmp = Math.max(0.75, sim.rippleAmp - dt * 0.65);
+
+        ctx.clearRect(0, 0, w, h);
+
+        if (sim.currentFill > -0.04) {
+          const baseWaterY = h * (1 - sim.currentFill);
+          const ampScale = sim.rippleAmp;
+
+          const getWaveY = (x, phaseOffset = 0, ampMult = 1) => {
+            const normX = x / Math.max(1, w) - 0.5;
+            const tilt = normX * sim.sloshAngle * 140;
+            const w1 = Math.sin(x * 0.0085 - t * 3.1 + phaseOffset) * 11 * ampMult * ampScale;
+            const w2 = Math.sin(x * 0.017 + t * 2.3 - phaseOffset * 0.7) * 6.5 * ampMult * ampScale;
+            const w3 = Math.sin(x * 0.031 - t * 4.4 + phaseOffset * 1.3) * 3.2 * ampMult * ampScale;
+            return baseWaterY + tilt + w1 + w2 + w3;
+          };
+
+          // 1. Задний слой пены (объёмный, слегка сдвинутый по фазе)
+          ctx.beginPath();
+          ctx.moveTo(0, h + 20);
+          for (let x = 0; x <= w + 24; x += 18) {
+            ctx.lineTo(x, getWaveY(x, 1.4, 0.9) - 22);
+          }
+          ctx.lineTo(w + 24, h + 20);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(245, 230, 200, 0.86)";
+          ctx.fill();
+
+          // 2. Передняя густая шапка белой пивной пены
+          const foamGrad = ctx.createLinearGradient(0, baseWaterY - 34, 0, baseWaterY + 26);
+          foamGrad.addColorStop(0, "#ffffff");
+          foamGrad.addColorStop(0.6, "#fffbeb");
+          foamGrad.addColorStop(1, "#fde68a");
+
+          ctx.beginPath();
+          ctx.moveTo(0, h + 20);
+          for (let x = 0; x <= w + 24; x += 14) {
+            ctx.lineTo(x, getWaveY(x, 0, 1) - 16);
+          }
+          ctx.lineTo(w + 24, h + 20);
+          ctx.closePath();
+          ctx.fillStyle = foamGrad;
+          ctx.fill();
+
+          // Клубящиеся пузырьки пены вдоль гребня волны
+          sim.foamPuffs.forEach((p) => {
+            const px = p.u * w;
+            const py = getWaveY(px, 0, 1) - 11 + Math.sin(t * 2.8 + p.phase) * 2.5;
+            ctx.beginPath();
+            ctx.arc(px, py, p.r, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255, 254, 249, 0.88)";
+            ctx.fill();
+          });
+
+          // 3. Основная янтарная толща пива с волнистой границей
+          const beerGrad = ctx.createLinearGradient(0, baseWaterY, 0, h);
+          beerGrad.addColorStop(0, "rgba(252, 211, 77, 0.92)");
+          beerGrad.addColorStop(0.24, "rgba(245, 158, 11, 0.95)");
+          beerGrad.addColorStop(0.65, "rgba(217, 119, 6, 0.97)");
+          beerGrad.addColorStop(1, "rgba(146, 64, 14, 0.99)");
+
+          ctx.beginPath();
+          ctx.moveTo(0, h + 20);
+          for (let x = 0; x <= w + 24; x += 14) {
+            ctx.lineTo(x, getWaveY(x, 0.25, 0.92) + 8);
+          }
+          ctx.lineTo(w + 24, h + 20);
+          ctx.closePath();
+          ctx.fillStyle = beerGrad;
+          ctx.fill();
+
+          // 4. Подводные световые блики и пузырьки газации внутри пива
+          ctx.save();
+          ctx.clip();
+
+          const shimmerX = w * (0.5 + 0.28 * Math.sin(t * 0.9));
+          const caustic = ctx.createRadialGradient(shimmerX, baseWaterY + h * 0.16, 20, shimmerX, baseWaterY + h * 0.16, w * 0.45);
+          caustic.addColorStop(0, "rgba(254, 249, 195, 0.34)");
+          caustic.addColorStop(0.55, "rgba(253, 224, 71, 0.14)");
+          caustic.addColorStop(1, "rgba(253, 224, 71, 0)");
+          ctx.fillStyle = caustic;
+          ctx.fillRect(0, baseWaterY - 20, w, h - baseWaterY + 40);
+
+          sim.bubbles.forEach((b) => {
+            b.y += b.speed * dt;
+            if (b.y > 1) {
+              b.y = 0;
+              b.x = Math.random();
+            }
+            const bx = b.x * w + Math.sin(t * 3.2 + b.wobblePhase) * b.wobbleAmp;
+            const by = h - b.y * (h - baseWaterY + 12);
+            if (by > baseWaterY + 6) {
+              ctx.beginPath();
+              ctx.arc(bx, by, b.r, 0, Math.PI * 2);
+              ctx.fillStyle = "rgba(255, 253, 240, 0.72)";
+              ctx.fill();
+            }
+          });
+
+          ctx.restore();
+        }
+
+        beerFluidAnimId = requestAnimationFrame(render);
+      };
+
+      beerFluidAnimId = requestAnimationFrame(render);
+      return sim;
     }
 
     function triggerGermanTavernEasterEgg() {
@@ -1965,49 +2145,66 @@
       isBeerEasterEggRunning = true;
       unlockSharedAudioContext();
 
+      // Запоминаем последнюю активную тему перед включением пасхалки
+      const currentTheme = document.documentElement.getAttribute("data-theme");
+      if (currentTheme === "light" || currentTheme === "retrowave") {
+        previousThemeBeforeTavern = currentTheme;
+        try {
+          localStorage.setItem("drinksync_prev_theme", currentTheme);
+        } catch {}
+      }
+
       applyTheme("tavern", false);
 
       beerEasterEggLayer.classList.remove("hidden");
-      beerFloodTank.classList.remove("gulp-step");
-      beerFloodTank.style.transform = "translateY(108%)";
-      populateBeerBubbles();
       spawnClinkingMugPairs();
+      const fluidSim = startBeerFluidSimulation();
 
-      // 1. Затопление нижней половины заднего фона пивом с пеной
+      // 1. Плавное наполнение половины экрана волнующимся пивом
       setTimeout(() => {
-        if (!isBeerEasterEggRunning) return;
-        beerFloodTank.style.transform = "translateY(18%)";
+        if (!isBeerEasterEggRunning || !fluidSim) return;
+        fluidSim.targetFill = 0.50;
+        fluidSim.sloshVel = 0.85;
+        fluidSim.rippleAmp = 1.9;
       }, 1750);
 
-      // 2. Первый глоток
+      // 2. Первый глоток (жидкость колышется и опускается)
       setTimeout(() => {
-        if (!isBeerEasterEggRunning) return;
-        playSoftNaturalGulp();
-        beerFloodTank.classList.add("gulp-step");
-        beerFloodTank.style.transform = "translateY(48%)";
+        if (!isBeerEasterEggRunning || !fluidSim) return;
+        playHumanDrinkingGulp();
+        fluidSim.targetFill = 0.33;
+        fluidSim.sloshVel = -1.15;
+        fluidSim.rippleAmp = 2.1;
       }, 3550);
 
       // 3. Второй глоток
       setTimeout(() => {
-        if (!isBeerEasterEggRunning) return;
-        playSoftNaturalGulp();
-        beerFloodTank.style.transform = "translateY(78%)";
+        if (!isBeerEasterEggRunning || !fluidSim) return;
+        playHumanDrinkingGulp();
+        fluidSim.targetFill = 0.16;
+        fluidSim.sloshVel = 1.1;
+        fluidSim.rippleAmp = 2.0;
       }, 4650);
 
       // 4. Третий финальный глоток (полностью уходит вниз)
       setTimeout(() => {
-        if (!isBeerEasterEggRunning) return;
-        playSoftNaturalGulp();
-        beerFloodTank.style.transform = "translateY(112%)";
+        if (!isBeerEasterEggRunning || !fluidSim) return;
+        playHumanDrinkingGulp();
+        fluidSim.targetFill = -0.07;
+        fluidSim.sloshVel = -0.9;
+        fluidSim.rippleAmp = 1.7;
       }, 5750);
 
       // 5. Завершение анимации (тема немецкого бара остаётся до ручного переключения тумблером)
       setTimeout(() => {
+        isBeerEasterEggRunning = false;
+        if (beerFluidAnimId) {
+          cancelAnimationFrame(beerFluidAnimId);
+          beerFluidAnimId = null;
+        }
         beerEasterEggLayer.classList.add("hidden");
         beerMugsStage.innerHTML = "";
-        beerLiquidBody.innerHTML = "";
-        isBeerEasterEggRunning = false;
-      }, 6850);
+      }, 6900);
     }
 
     if (brandLogoBtn) {
@@ -2036,7 +2233,7 @@
       if (isBeerEasterEggRunning) return;
       const current = document.documentElement.getAttribute("data-theme");
       if (current === "tavern") {
-        applyTheme("retrowave", true);
+        applyTheme(previousThemeBeforeTavern || "retrowave", true);
       } else {
         applyTheme(current === "light" ? "retrowave" : "light", true);
       }
