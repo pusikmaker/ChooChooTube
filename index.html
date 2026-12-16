@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>DrinkSync — Совместный просмотр видео</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff6a00'/%3E%3Cstop offset='100%25' stop-color='%23ff9e00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M24 18v28l23-14z' fill='%23ffffff'/%3E%3C/svg%3E" />
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff6a00'/%3E%3Cpath d='M24 18v28l23-14z' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <title>DrinkSync</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff6a00'/%3E%3Cstop offset='100%25' stop-color='%23ff9e00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M15 21.5c0-3.3 2.7-6 6-6 1.2-2.7 3.9-4.5 7-4.5 3.2 0 6 2 7.1 4.8 3 .4 5.4 3 5.4 6.1 0 1.3-.5 2.5-1.3 3.4H16.3c-.8-.9-1.3-2.2-1.3-3.8z' fill='%23ffffff'/%3E%3Crect x='16' y='24.5' width='24' height='27.5' rx='4.5' fill='%23ffffff'/%3E%3Cpath d='M40 29h6a4.5 4.5 0 0 1 4.5 4.5v9.5A4.5 4.5 0 0 1 46 47.5h-6' fill='none' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M24.5 31.5v13.5l11.5-6.75z' fill='%23ff6a00'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff6a00'/%3E%3Cstop offset='100%25' stop-color='%23ff9e00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M15 21.5c0-3.3 2.7-6 6-6 1.2-2.7 3.9-4.5 7-4.5 3.2 0 6 2 7.1 4.8 3 .4 5.4 3 5.4 6.1 0 1.3-.5 2.5-1.3 3.4H16.3c-.8-.9-1.3-2.2-1.3-3.8z' fill='%23ffffff'/%3E%3Crect x='16' y='24.5' width='24' height='27.5' rx='4.5' fill='%23ffffff'/%3E%3Cpath d='M40 29h6a4.5 4.5 0 0 1 4.5 4.5v9.5A4.5 4.5 0 0 1 46 47.5h-6' fill='none' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M24.5 31.5v13.5l11.5-6.75z' fill='%23ff6a00'/%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
   <script src="https://vk.com/js/api/videoplayer.js"></script>
@@ -522,9 +522,12 @@
     <div class="w-full max-w-[1560px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
       <!-- Логотип -->
       <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl btn-primary flex items-center justify-center shrink-0">
-          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M8 5v14l11-7z" />
+        <div class="w-9 h-9 rounded-xl btn-primary flex items-center justify-center shrink-0 p-1">
+          <svg class="w-full h-full" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M12 18.5c0-3.8 3.1-6.8 6.8-6.8 1.4-3.1 4.5-5.2 8.2-5.2 3.7 0 6.9 2.3 8.2 5.5 3.5.5 6.2 3.5 6.2 7 0 1.5-.6 2.9-1.5 3.9H13.5c-.9-1-1.5-2.5-1.5-4.4z" fill="#ffffff" />
+            <rect x="13" y="22" width="28" height="32" rx="5" fill="#ffffff" />
+            <path d="M41 27.5h7a5 5 0 0 1 5 5v11a5 5 0 0 1-5 5h-7" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M23 30v15.5l13-7.75z" fill="var(--accent)" />
           </svg>
         </div>
         <span class="brand-font text-lg sm:text-xl tracking-wide bg-gradient-to-r from-[var(--accent)] to-amber-400 bg-clip-text text-transparent">
@@ -574,9 +577,12 @@
   <main id="lobbyView" class="flex-1 flex items-center justify-center p-4 sm:p-6">
     <div class="surface-card w-full max-w-lg rounded-3xl p-6 sm:p-8 shadow-2xl">
       <div class="text-center mb-7">
-        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl btn-primary mb-4">
-          <svg class="w-8 h-8 text-white" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M8 5v14l11-7z" />
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl btn-primary mb-4 p-2">
+          <svg class="w-full h-full" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M12 18.5c0-3.8 3.1-6.8 6.8-6.8 1.4-3.1 4.5-5.2 8.2-5.2 3.7 0 6.9 2.3 8.2 5.5 3.5.5 6.2 3.5 6.2 7 0 1.5-.6 2.9-1.5 3.9H13.5c-.9-1-1.5-2.5-1.5-4.4z" fill="#ffffff" />
+            <rect x="13" y="22" width="28" height="32" rx="5" fill="#ffffff" />
+            <path d="M41 27.5h7a5 5 0 0 1 5 5v11a5 5 0 0 1-5 5h-7" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M23 30v15.5l13-7.75z" fill="var(--accent)" />
           </svg>
         </div>
         <h1 class="brand-font text-2xl sm:text-3xl mb-2">DrinkSync</h1>
@@ -750,9 +756,12 @@
 
             <!-- 1. Стартовый пустой экран -->
             <div id="emptyPlayerState" class="player-layer flex flex-col items-center justify-center text-center p-6 bg-gradient-to-b from-black/80 to-neutral-950">
-              <div class="w-16 h-16 rounded-2xl bg-[var(--accent-soft)] border border-[var(--border-strong)] flex items-center justify-center mb-4">
-                <svg class="w-8 h-8 text-[var(--accent)]" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M8 5v14l11-7z" />
+              <div class="w-16 h-16 rounded-2xl bg-[var(--accent-soft)] border border-[var(--border-strong)] flex items-center justify-center mb-4 p-2">
+                <svg class="w-full h-full" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                  <path d="M12 18.5c0-3.8 3.1-6.8 6.8-6.8 1.4-3.1 4.5-5.2 8.2-5.2 3.7 0 6.9 2.3 8.2 5.5 3.5.5 6.2 3.5 6.2 7 0 1.5-.6 2.9-1.5 3.9H13.5c-.9-1-1.5-2.5-1.5-4.4z" fill="var(--accent)" />
+                  <rect x="13" y="22" width="28" height="32" rx="5" fill="var(--accent)" />
+                  <path d="M41 27.5h7a5 5 0 0 1 5 5v11a5 5 0 0 1-5 5h-7" stroke="var(--accent)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M23 30v15.5l13-7.75z" fill="#120e16" />
                 </svg>
               </div>
               <h2 class="brand-font text-lg sm:text-xl text-white mb-1">Плеер готов к работе</h2>
